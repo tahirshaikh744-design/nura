@@ -1,0 +1,48 @@
+{
+  "name": "nura-lang",
+  "displayName": "Nura Language",
+  "description": "Syntax highlighting, bracket configuration, and code snippets for the Nura programming language",
+  "version": "0.1.0",
+  "publisher": "nuralang",
+  "license": "MIT OR Apache-2.0",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "nura",
+    "systems",
+    "arena",
+    "c99"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "nura",
+        "extensions": [
+          ".nura"
+        ],
+        "aliases": [
+          "Nura",
+          "nura"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "nura",
+        "scopeName": "source.nura",
+        "path": "./syntaxes/nura.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "nura",
+        "path": "./snippets/nura.json"
+      }
+    ]
+  }
+}

@@ -1,0 +1,353 @@
+// Nura Standard Library: Arena-Backed Dynamic Vectors & String Split/Join (std/vec.nura)
+
+import "std/arena.nura"
+import "std/str.nura"
+
+struct VecU8 {
+    mem: *Arena
+    data: *u8
+    len: i64
+    cap: i64
+}
+
+struct VecI64 {
+    mem: *Arena
+    data: *i64
+    len: i64
+    cap: i64
+}
+
+struct VecStr {
+    mem: *Arena
+    data: *str
+    len: i64
+    cap: i64
+}
+
+// --- VecU8 ---
+
+fn vec_u8_with_cap(a: *Arena, cap: i64) -> VecU8 {
+    assert(cap >= 0, "vec_u8_with_cap: capacity must be non-negative")
+    var init_cap: i64 = cap
+    if init_cap < 16 {
+        init_cap = 16
+    }
+    let buf: *u8 = arena_alloc_u8(a, init_cap)
+    return VecU8 {
+        mem: a,
+        data: buf,
+        len: 0,
+        cap: init_cap,
+    }
+}
+
+fn vec_u8_new(a: *Arena) -> VecU8 {
+    return vec_u8_with_cap(a, 16)
+}
+
+fn vec_u8_reserve(v: *VecU8, extra: i64) {
+    assert(extra >= 0, "vec_u8_reserve: extra must be non-negative")
+    assert(v.len <= 9223372036854775807 - extra, "vec_u8_reserve: length overflow")
+    let needed: i64 = v.len + extra
+    if needed <= v.cap {
+        return
+    }
+    var new_cap: i64 = v.cap
+    if new_cap < 16 {
+        new_cap = 16
+    }
+    while new_cap < needed {
+        assert(new_cap <= 9223372036854775807 / 2, "vec_u8_reserve: capacity overflow")
+        new_cap *= 2
+    }
+    let new_data: *u8 = arena_alloc_u8(v.mem, new_cap)
+    if v.len > 0 {
+        arena_copy_bytes(new_data, v.data, v.len)
+    }
+    v.data = new_data
+    v.cap = new_cap
+}
+
+fn vec_u8_push(v: *VecU8, val: u8) {
+    vec_u8_reserve(v, 1)
+    v.data[v.len] = val
+    v.len += 1
+}
+
+fn vec_u8_pop(v: *VecU8) -> u8 {
+    assert(v.len > 0, "vec_u8_pop: vector is empty")
+    v.len -= 1
+    return v.data[v.len]
+}
+
+fn vec_u8_get(v: *VecU8, idx: i64) -> u8 {
+    assert(idx >= 0 && idx < v.len, "vec_u8_get: index out of bounds")
+    return v.data[idx]
+}
+
+fn vec_u8_set(v: *VecU8, idx: i64, val: u8) {
+    assert(idx >= 0 && idx < v.len, "vec_u8_set: index out of bounds")
+    v.data[idx] = val
+}
+
+fn vec_u8_len(v: *VecU8) -> i64 {
+    return v.len
+}
+
+fn vec_u8_cap(v: *VecU8) -> i64 {
+    return v.cap
+}
+
+fn vec_u8_is_empty(v: *VecU8) -> bool {
+    return v.len == 0
+}
+
+fn vec_u8_clear(v: *VecU8) {
+    v.len = 0
+}
+
+fn vec_u8_push_str(v: *VecU8, s: str) {
+    if s.len == 0 {
+        return
+    }
+    vec_u8_reserve(v, s.len as i64)
+    let base: i64 = v.len
+    for i in 0..s.len {
+        v.data[base + (i as i64)] = s[i]
+    }
+    v.len += s.len as i64
+}
+
+fn vec_u8_as_str(v: *VecU8) -> str {
+    assert(v.len <= 2147483647, "vec_u8_as_str: length exceeds i32")
+    return str_from_parts(v.data, v.len as i32)
+}
+
+// --- VecI64 ---
+
+fn vec_i64_with_cap(a: *Arena, cap: i64) -> VecI64 {
+    assert(cap >= 0, "vec_i64_with_cap: capacity must be non-negative")
+    var init_cap: i64 = cap
+    if init_cap < 8 {
+        init_cap = 8
+    }
+    let buf: *i64 = arena_alloc_i64(a, init_cap)
+    return VecI64 {
+        mem: a,
+        data: buf,
+        len: 0,
+        cap: init_cap,
+    }
+}
+
+fn vec_i64_new(a: *Arena) -> VecI64 {
+    return vec_i64_with_cap(a, 8)
+}
+
+fn vec_i64_reserve(v: *VecI64, extra: i64) {
+    assert(extra >= 0, "vec_i64_reserve: extra must be non-negative")
+    assert(v.len <= 9223372036854775807 - extra, "vec_i64_reserve: length overflow")
+    let needed: i64 = v.len + extra
+    if needed <= v.cap {
+        return
+    }
+    var new_cap: i64 = v.cap
+    if new_cap < 8 {
+        new_cap = 8
+    }
+    while new_cap < needed {
+        assert(new_cap <= 9223372036854775807 / 2, "vec_i64_reserve: capacity overflow")
+        new_cap *= 2
+    }
+    let new_data: *i64 = arena_alloc_i64(v.mem, new_cap)
+    if v.len > 0 {
+        arena_copy_bytes(new_data as *u8, v.data as *u8, v.len * size_of(i64))
+    }
+    v.data = new_data
+    v.cap = new_cap
+}
+
+fn vec_i64_push(v: *VecI64, val: i64) {
+    vec_i64_reserve(v, 1)
+    v.data[v.len] = val
+    v.len += 1
+}
+
+fn vec_i64_pop(v: *VecI64) -> i64 {
+    assert(v.len > 0, "vec_i64_pop: vector is empty")
+    v.len -= 1
+    return v.data[v.len]
+}
+
+fn vec_i64_get(v: *VecI64, idx: i64) -> i64 {
+    assert(idx >= 0 && idx < v.len, "vec_i64_get: index out of bounds")
+    return v.data[idx]
+}
+
+fn vec_i64_set(v: *VecI64, idx: i64, val: i64) {
+    assert(idx >= 0 && idx < v.len, "vec_i64_set: index out of bounds")
+    v.data[idx] = val
+}
+
+fn vec_i64_len(v: *VecI64) -> i64 {
+    return v.len
+}
+
+fn vec_i64_cap(v: *VecI64) -> i64 {
+    return v.cap
+}
+
+fn vec_i64_is_empty(v: *VecI64) -> bool {
+    return v.len == 0
+}
+
+fn vec_i64_clear(v: *VecI64) {
+    v.len = 0
+}
+
+fn vec_i64_sum(v: *VecI64) -> i64 {
+    var total: i64 = 0
+    for i in 0..v.len {
+        total += v.data[i]
+    }
+    return total
+}
+
+fn vec_i64_contains(v: *VecI64, target: i64) -> bool {
+    for i in 0..v.len {
+        if v.data[i] == target {
+            return true
+        }
+    }
+    return false
+}
+
+// --- VecStr ---
+
+fn vec_str_with_cap(a: *Arena, cap: i64) -> VecStr {
+    assert(cap >= 0, "vec_str_with_cap: capacity must be non-negative")
+    var init_cap: i64 = cap
+    if init_cap < 8 {
+        init_cap = 8
+    }
+    let buf: *str = arena_alloc_str(a, init_cap)
+    return VecStr {
+        mem: a,
+        data: buf,
+        len: 0,
+        cap: init_cap,
+    }
+}
+
+fn vec_str_new(a: *Arena) -> VecStr {
+    return vec_str_with_cap(a, 8)
+}
+
+fn vec_str_reserve(v: *VecStr, extra: i64) {
+    assert(extra >= 0, "vec_str_reserve: extra must be non-negative")
+    assert(v.len <= 9223372036854775807 - extra, "vec_str_reserve: length overflow")
+    let needed: i64 = v.len + extra
+    if needed <= v.cap {
+        return
+    }
+    var new_cap: i64 = v.cap
+    if new_cap < 8 {
+        new_cap = 8
+    }
+    while new_cap < needed {
+        assert(new_cap <= 9223372036854775807 / 2, "vec_str_reserve: capacity overflow")
+        new_cap *= 2
+    }
+    let new_data: *str = arena_alloc_str(v.mem, new_cap)
+    if v.len > 0 {
+        arena_copy_bytes(new_data as *u8, v.data as *u8, v.len * size_of(str))
+    }
+    v.data = new_data
+    v.cap = new_cap
+}
+
+fn vec_str_push(v: *VecStr, val: str) {
+    vec_str_reserve(v, 1)
+    v.data[v.len] = val
+    v.len += 1
+}
+
+fn vec_str_pop(v: *VecStr) -> str {
+    assert(v.len > 0, "vec_str_pop: vector is empty")
+    v.len -= 1
+    return v.data[v.len]
+}
+
+fn vec_str_get(v: *VecStr, idx: i64) -> str {
+    assert(idx >= 0 && idx < v.len, "vec_str_get: index out of bounds")
+    return v.data[idx]
+}
+
+fn vec_str_set(v: *VecStr, idx: i64, val: str) {
+    assert(idx >= 0 && idx < v.len, "vec_str_set: index out of bounds")
+    v.data[idx] = val
+}
+
+fn vec_str_len(v: *VecStr) -> i64 {
+    return v.len
+}
+
+fn vec_str_cap(v: *VecStr) -> i64 {
+    return v.cap
+}
+
+fn vec_str_is_empty(v: *VecStr) -> bool {
+    return v.len == 0
+}
+
+fn vec_str_clear(v: *VecStr) {
+    v.len = 0
+}
+
+// --- String Split / Join ---
+
+fn str_split(a: *Arena, s: str, delim: u8) -> VecStr {
+    var out = vec_str_new(a)
+    if s.len == 0 {
+        return out
+    }
+    var start: i32 = 0
+    for i in 0..s.len {
+        if s[i] == delim {
+            vec_str_push(&out, s[start..i])
+            start = i + 1
+        }
+    }
+    vec_str_push(&out, s[start..s.len])
+    return out
+}
+
+fn str_join(a: *Arena, items: *VecStr, sep: str) -> str {
+    if items.len == 0 {
+        return ""
+    }
+    var total: i64 = (items.len - 1) * (sep.len as i64)
+    for i in 0..items.len {
+        total += items.data[i].len as i64
+    }
+    assert(total <= 2147483647, "str_join: resulting length exceeds i32")
+    if total == 0 {
+        return ""
+    }
+    let buf: *u8 = arena_alloc_u8(a, total)
+    var pos: i32 = 0
+    for i in 0..items.len {
+        if i > 0 {
+            for j in 0..sep.len {
+                buf[pos + j] = sep[j]
+            }
+            pos += sep.len
+        }
+        let item: str = items.data[i]
+        for k in 0..item.len {
+            buf[pos + k] = item[k]
+        }
+        pos += item.len
+    }
+    return str_from_parts(buf, total as i32)
+}

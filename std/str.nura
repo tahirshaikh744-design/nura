@@ -1,0 +1,483 @@
+// Nura Standard Library: Strings, Parsing, Formatting & StrBuilder (std/str.nura)
+
+import "std/arena.nura"
+
+struct ParseI64Result {
+    ok: bool
+    value: i64
+}
+
+struct StrBuilder {
+    mem: *Arena
+    data: *u8
+    len: i64
+    cap: i64
+}
+
+fn str_is_empty(s: str) -> bool {
+    return s.len == 0
+}
+
+fn str_starts_with(s: str, prefix: str) -> bool {
+    if prefix.len > s.len {
+        return false
+    }
+    if prefix.len == 0 {
+        return true
+    }
+    return s[0..prefix.len] == prefix
+}
+
+fn str_ends_with(s: str, suffix: str) -> bool {
+    if suffix.len > s.len {
+        return false
+    }
+    if suffix.len == 0 {
+        return true
+    }
+    return s[(s.len - suffix.len)..s.len] == suffix
+}
+
+fn str_index_of(s: str, needle: str) -> i32 {
+    if needle.len == 0 {
+        return 0
+    }
+    if needle.len > s.len {
+        return -1
+    }
+    let limit: i32 = s.len - needle.len
+    for i in 0..(limit + 1) {
+        if s[i..(i + needle.len)] == needle {
+            return i
+        }
+    }
+    return -1
+}
+
+fn str_last_index_of(s: str, needle: str) -> i32 {
+    if needle.len == 0 {
+        return s.len
+    }
+    if needle.len > s.len {
+        return -1
+    }
+    var i: i32 = s.len - needle.len
+    while i >= 0 {
+        if s[i..(i + needle.len)] == needle {
+            return i
+        }
+        i -= 1
+    }
+    return -1
+}
+
+fn str_count(s: str, needle: str) -> i32 {
+    if needle.len == 0 || needle.len > s.len {
+        return 0
+    }
+    var count: i32 = 0
+    var i: i32 = 0
+    let limit: i32 = s.len - needle.len
+    while i <= limit {
+        if s[i..(i + needle.len)] == needle {
+            count += 1
+            i += needle.len
+        } else {
+            i += 1
+        }
+    }
+    return count
+}
+
+fn str_cmp(a: str, b: str) -> i32 {
+    var min_len: i32 = a.len
+    if b.len < min_len {
+        min_len = b.len
+    }
+    for i in 0..min_len {
+        let ca: u8 = a[i]
+        let cb: u8 = b[i]
+        if ca < cb {
+            return -1
+        } else if ca > cb {
+            return 1
+        }
+    }
+    if a.len < b.len {
+        return -1
+    } else if a.len > b.len {
+        return 1
+    }
+    return 0
+}
+
+fn str_is_space(b: u8) -> bool {
+    return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == (11 as u8) || b == (12 as u8)
+}
+
+fn str_trim_left(s: str) -> str {
+    var start: i32 = 0
+    while start < s.len && str_is_space(s[start]) {
+        start += 1
+    }
+    return s[start..s.len]
+}
+
+fn str_trim_right(s: str) -> str {
+    var end: i32 = s.len
+    while end > 0 && str_is_space(s[end - 1]) {
+        end -= 1
+    }
+    return s[0..end]
+}
+
+fn str_trim(s: str) -> str {
+    return str_trim_right(str_trim_left(s))
+}
+
+fn str_substr(s: str, start: i32, end: i32) -> str {
+    assert(start >= 0 && start <= end && end <= s.len, "str_substr: slice bounds out of range")
+    return s[start..end]
+}
+
+fn str_clone(a: *Arena, s: str) -> str {
+    if s.len == 0 {
+        return ""
+    }
+    let buf: *u8 = arena_alloc_u8(a, s.len as i64)
+    for i in 0..s.len {
+        buf[i] = s[i]
+    }
+    return str_from_parts(buf, s.len)
+}
+
+fn str_concat(a: *Arena, lhs: str, rhs: str) -> str {
+    let total: i64 = (lhs.len as i64) + (rhs.len as i64)
+    assert(total <= 2147483647, "str_concat: resulting length exceeds i32")
+    if total == 0 {
+        return ""
+    }
+    let buf: *u8 = arena_alloc_u8(a, total)
+    for i in 0..lhs.len {
+        buf[i] = lhs[i]
+    }
+    let offset: i32 = lhs.len
+    for j in 0..rhs.len {
+        buf[offset + j] = rhs[j]
+    }
+    return str_from_parts(buf, total as i32)
+}
+
+fn str_repeat(a: *Arena, s: str, count: i32) -> str {
+    assert(count >= 0, "str_repeat: count must be non-negative")
+    if count == 0 || s.len == 0 {
+        return ""
+    }
+    let total: i64 = (s.len as i64) * (count as i64)
+    assert(total <= 2147483647, "str_repeat: resulting length exceeds i32")
+    let buf: *u8 = arena_alloc_u8(a, total)
+    var offset: i32 = 0
+    for c in 0..count {
+        for i in 0..s.len {
+            buf[offset + i] = s[i]
+        }
+        offset += s.len
+    }
+    return str_from_parts(buf, total as i32)
+}
+
+fn str_to_upper(a: *Arena, s: str) -> str {
+    if s.len == 0 {
+        return ""
+    }
+    let buf: *u8 = arena_alloc_u8(a, s.len as i64)
+    for i in 0..s.len {
+        let ch: u8 = s[i]
+        if ch >= 'a' && ch <= 'z' {
+            buf[i] = ch - ('a' - 'A')
+        } else {
+            buf[i] = ch
+        }
+    }
+    return str_from_parts(buf, s.len)
+}
+
+fn str_to_lower(a: *Arena, s: str) -> str {
+    if s.len == 0 {
+        return ""
+    }
+    let buf: *u8 = arena_alloc_u8(a, s.len as i64)
+    for i in 0..s.len {
+        let ch: u8 = s[i]
+        if ch >= 'A' && ch <= 'Z' {
+            buf[i] = ch + ('a' - 'A')
+        } else {
+            buf[i] = ch
+        }
+    }
+    return str_from_parts(buf, s.len)
+}
+
+fn str_replace_all(a: *Arena, s: str, from: str, to: str) -> str {
+    if from.len == 0 || s.len == 0 || from.len > s.len {
+        return str_clone(a, s)
+    }
+    let hits: i32 = str_count(s, from)
+    if hits == 0 {
+        return str_clone(a, s)
+    }
+    let total: i64 = (s.len as i64) + (hits as i64) * ((to.len as i64) - (from.len as i64))
+    assert(total >= 0 && total <= 2147483647, "str_replace_all: resulting length exceeds i32")
+    if total == 0 {
+        return ""
+    }
+    let buf: *u8 = arena_alloc_u8(a, total)
+    var i: i32 = 0
+    var out_i: i32 = 0
+    let limit: i32 = s.len - from.len
+    while i < s.len {
+        if i <= limit && s[i..(i + from.len)] == from {
+            for j in 0..to.len {
+                buf[out_i + j] = to[j]
+            }
+            out_i += to.len
+            i += from.len
+        } else {
+            buf[out_i] = s[i]
+            out_i += 1
+            i += 1
+        }
+    }
+    return str_from_parts(buf, total as i32)
+}
+
+fn str_parse_i64(s: str) -> ParseI64Result {
+    if s.len == 0 {
+        return ParseI64Result { ok: false, value: 0 }
+    }
+    var idx: i32 = 0
+    var neg: bool = false
+    if s[0] == '-' {
+        neg = true
+        idx = 1
+    } else if s[0] == '+' {
+        idx = 1
+    }
+    if idx >= s.len {
+        return ParseI64Result { ok: false, value: 0 }
+    }
+    var limit: u64 = 9223372036854775807
+    if neg {
+        limit = 9223372036854775808
+    }
+    var acc: u64 = 0
+    while idx < s.len {
+        let ch: u8 = s[idx]
+        if ch < '0' || ch > '9' {
+            return ParseI64Result { ok: false, value: 0 }
+        }
+        let digit: u64 = (ch - '0') as u64
+        if acc > (limit - digit) / 10 {
+            return ParseI64Result { ok: false, value: 0 }
+        }
+        acc = acc * 10 + digit
+        idx += 1
+    }
+    if neg {
+        if acc == 9223372036854775808 {
+            return ParseI64Result { ok: true, value: -9223372036854775808 }
+        }
+        return ParseI64Result { ok: true, value: -(acc as i64) }
+    }
+    return ParseI64Result { ok: true, value: acc as i64 }
+}
+
+fn i64_to_str(a: *Arena, v: i64) -> str {
+    if v == 0 {
+        let buf: *u8 = arena_alloc_u8(a, 1)
+        buf[0] = '0'
+        return str_from_parts(buf, 1)
+    }
+    let neg: bool = v < 0
+    var mag: u64 = 0
+    if neg {
+        if v == -9223372036854775808 {
+            mag = 9223372036854775808
+        } else {
+            mag = (-v) as u64
+        }
+    } else {
+        mag = v as u64
+    }
+    var digits: [24]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    var count: i32 = 0
+    while mag > 0 {
+        let rem: u8 = (mag % 10) as u8
+        digits[count] = '0' + rem
+        mag /= 10
+        count += 1
+    }
+    var total: i32 = count
+    if neg {
+        total += 1
+    }
+    let buf: *u8 = arena_alloc_u8(a, total as i64)
+    var out_i: i32 = 0
+    if neg {
+        buf[0] = '-'
+        out_i = 1
+    }
+    var k: i32 = count - 1
+    while k >= 0 {
+        buf[out_i] = digits[k]
+        out_i += 1
+        k -= 1
+    }
+    return str_from_parts(buf, total)
+}
+
+fn u64_to_hex(a: *Arena, v: u64) -> str {
+    if v == 0 {
+        let buf: *u8 = arena_alloc_u8(a, 3)
+        buf[0] = '0'
+        buf[1] = 'x'
+        buf[2] = '0'
+        return str_from_parts(buf, 3)
+    }
+    var digits: [16]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    var cur: u64 = v
+    var count: i32 = 0
+    while cur > 0 {
+        let nib: u8 = (cur & 15) as u8
+        if nib < 10 {
+            digits[count] = '0' + nib
+        } else {
+            digits[count] = 'a' + (nib - 10)
+        }
+        cur = cur >> 4
+        count += 1
+    }
+    let total: i32 = 2 + count
+    let buf: *u8 = arena_alloc_u8(a, total as i64)
+    buf[0] = '0'
+    buf[1] = 'x'
+    var out_i: i32 = 2
+    var k: i32 = count - 1
+    while k >= 0 {
+        buf[out_i] = digits[k]
+        out_i += 1
+        k -= 1
+    }
+    return str_from_parts(buf, total)
+}
+
+fn sb_with_cap(a: *Arena, cap: i64) -> StrBuilder {
+    assert(cap >= 0, "sb_with_cap: capacity must be non-negative")
+    var init_cap: i64 = cap
+    if init_cap < 16 {
+        init_cap = 16
+    }
+    let buf: *u8 = arena_alloc_u8(a, init_cap)
+    return StrBuilder {
+        mem: a,
+        data: buf,
+        len: 0,
+        cap: init_cap,
+    }
+}
+
+fn sb_new(a: *Arena) -> StrBuilder {
+    return sb_with_cap(a, 64)
+}
+
+fn sb_reserve(sb: *StrBuilder, extra: i64) {
+    assert(extra >= 0, "sb_reserve: extra must be non-negative")
+    assert(sb.len <= 9223372036854775807 - extra, "sb_reserve: length overflow")
+    let needed: i64 = sb.len + extra
+    if needed <= sb.cap {
+        return
+    }
+    var new_cap: i64 = sb.cap
+    if new_cap < 16 {
+        new_cap = 16
+    }
+    while new_cap < needed {
+        assert(new_cap <= 9223372036854775807 / 2, "sb_reserve: capacity overflow")
+        new_cap *= 2
+    }
+    let new_data: *u8 = arena_alloc_u8(sb.mem, new_cap)
+    if sb.len > 0 {
+        arena_copy_bytes(new_data, sb.data, sb.len)
+    }
+    sb.data = new_data
+    sb.cap = new_cap
+}
+
+fn sb_push_byte(sb: *StrBuilder, b: u8) {
+    sb_reserve(sb, 1)
+    sb.data[sb.len] = b
+    sb.len += 1
+}
+
+fn sb_push_str(sb: *StrBuilder, s: str) {
+    if s.len == 0 {
+        return
+    }
+    sb_reserve(sb, s.len as i64)
+    let base: i64 = sb.len
+    for i in 0..s.len {
+        sb.data[base + (i as i64)] = s[i]
+    }
+    sb.len += s.len as i64
+}
+
+fn sb_push_i64(sb: *StrBuilder, v: i64) {
+    if v == 0 {
+        sb_push_byte(sb, '0')
+        return
+    }
+    var mag: u64 = 0
+    if v < 0 {
+        sb_push_byte(sb, '-')
+        if v == -9223372036854775808 {
+            mag = 9223372036854775808
+        } else {
+            mag = (-v) as u64
+        }
+    } else {
+        mag = v as u64
+    }
+    var digits: [24]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    var count: i32 = 0
+    while mag > 0 {
+        let rem: u8 = (mag % 10) as u8
+        digits[count] = '0' + rem
+        mag /= 10
+        count += 1
+    }
+    sb_reserve(sb, count as i64)
+    var k: i32 = count - 1
+    while k >= 0 {
+        sb.data[sb.len] = digits[k]
+        sb.len += 1
+        k -= 1
+    }
+}
+
+fn sb_len(sb: *StrBuilder) -> i64 {
+    return sb.len
+}
+
+fn sb_clear(sb: *StrBuilder) {
+    sb.len = 0
+}
+
+fn sb_to_str(sb: *StrBuilder) -> str {
+    assert(sb.len <= 2147483647, "sb_to_str: length exceeds i32")
+    if sb.len == 0 {
+        return ""
+    }
+    let out: *u8 = arena_alloc_u8(sb.mem, sb.len)
+    arena_copy_bytes(out, sb.data, sb.len)
+    return str_from_parts(out, sb.len as i32)
+}

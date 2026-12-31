@@ -1,0 +1,171 @@
+// Native test suite for std/map.nura
+
+import "std/arena.nura"
+import "std/str.nura"
+import "std/map.nura"
+
+fn test_fnv1a_hash() {
+    let h_empty: u64 = fnv1a_hash("")
+    assert_eq_u64(h_empty, 14695981039346656037, "fnv1a_hash empty string offset basis")
+    let h1: u64 = fnv1a_hash("nura")
+    let h2: u64 = fnv1a_hash("nura")
+    let h3: u64 = fnv1a_hash("arena")
+    assert_eq_u64(h1, h2, "fnv1a_hash is deterministic")
+    assert(h1 != h3, "fnv1a_hash distinguishes keys")
+}
+
+fn test_map_i64_basic_and_tombstone_reuse() {
+    arena mem {
+        var m = map_i64_with_cap(&mem, 4)
+        assert_eq_i64(map_i64_len(&m), 0, "fresh map_i64 len 0")
+        assert_eq_bool(map_i64_contains(&m, "missing"), false, "empty map does not contain key")
+        assert_eq_bool(map_i64_get(&m, "missing").found, false, "empty map get not found")
+        assert_eq_bool(map_i64_remove(&m, "missing"), false, "remove on empty map returns false")
+
+        map_i64_set(&m, "alpha", 10)
+        map_i64_set(&m, "beta", 20)
+        map_i64_set(&m, "gamma", 30)
+        assert_eq_i64(map_i64_len(&m), 3, "len after 3 inserts")
+
+        // Update existing key
+        map_i64_set(&m, "beta", 200)
+        assert_eq_i64(map_i64_len(&m), 3, "update keeps len 3")
+        let gb = map_i64_get(&m, "beta")
+        assert_eq_bool(gb.found, true, "beta found after update")
+        assert_eq_i64(gb.value, 200, "beta value updated")
+
+        // Delete and reuse tombstones
+        assert_eq_bool(map_i64_remove(&m, "alpha"), true, "remove alpha")
+        assert_eq_bool(map_i64_remove(&m, "alpha"), false, "second remove alpha false")
+        assert_eq_bool(map_i64_contains(&m, "alpha"), false, "alpha removed")
+        assert_eq_i64(map_i64_len(&m), 2, "len 2 after remove")
+
+        // Insert new keys and verify tombstones are reused without breaking probing
+        for i in 0..8 {
+            let k: str = str_concat(&mem, "t_", i64_to_str(&mem, i as i64))
+            map_i64_set(&m, k, (i as i64) * 100)
+        }
+        for i in 0..4 {
+            let k: str = str_concat(&mem, "t_", i64_to_str(&mem, i as i64))
+            assert_eq_bool(map_i64_remove(&m, k), true, "remove tombstone test key")
+        }
+        for i in 0..4 {
+            let k: str = str_concat(&mem, "u_", i64_to_str(&mem, i as i64))
+            map_i64_set(&m, k, (i as i64) + 500)
+        }
+        assert_eq_bool(map_i64_contains(&m, "gamma"), true, "gamma still reachable past tombstones")
+        assert_eq_i64(map_i64_get(&m, "u_2").value, 502, "new key inserted into tombstone slot")
+
+        map_i64_clear(&m)
+        assert_eq_i64(map_i64_len(&m), 0, "map_i64_clear resets len")
+        assert_eq_bool(map_i64_contains(&m, "gamma"), false, "gamma gone after clear")
+    }
+}
+
+fn test_map_str_basic_and_tombstones() {
+    arena mem {
+        var m = map_str_new(&mem)
+        assert_eq_i64(map_str_len(&m), 0, "fresh map_str len 0")
+        assert_eq_bool(map_str_get(&m, "k").found, false, "empty map_str get not found")
+
+        map_str_set(&m, "lang", "nura")
+        map_str_set(&m, "version", "alpha")
+        assert_eq_i64(map_str_len(&m), 2, "map_str len 2")
+        assert_eq_bool(map_str_contains(&m, "lang"), true, "contains lang")
+        assert_eq_str(map_str_get(&m, "lang").value, "nura", "get lang")
+
+        map_str_set(&m, "version", "0.1")
+        assert_eq_i64(map_str_len(&m), 2, "map_str update keeps len")
+        assert_eq_str(map_str_get(&m, "version").value, "0.1", "updated value")
+
+        assert_eq_bool(map_str_remove(&m, "lang"), true, "remove lang")
+        assert_eq_bool(map_str_remove(&m, "lang"), false, "double remove false")
+        assert_eq_bool(map_str_contains(&m, "lang"), false, "lang absent")
+        assert_eq_i64(map_str_len(&m), 1, "len 1 after remove")
+
+        map_str_set(&m, "lang", "nura-v0")
+        assert_eq_i64(map_str_len(&m), 2, "reinsert lang")
+        assert_eq_str(map_str_get(&m, "lang").value, "nura-v0", "reinserted value")
+
+        map_str_clear(&m)
+        assert_eq_i64(map_str_len(&m), 0, "map_str_clear resets len")
+        assert_eq_bool(map_str_contains(&m, "version"), false, "version gone after clear")
+    }
+}
+
+fn test_map_i64_rehash_delete_reinsert_stress() {
+    arena mem {
+        var m = map_i64_new(&mem)
+        // Insert 180 keys across multiple rehashes
+        for i in 0..180 {
+            let k: str = str_concat(&mem, "key_", i64_to_str(&mem, i as i64))
+            map_i64_set(&m, k, (i as i64) * 7 + 1)
+        }
+        assert_eq_i64(map_i64_len(&m), 180, "180 keys inserted")
+
+        // Delete all even keys
+        for i in 0..180 {
+            if i % 2 == 0 {
+                let k: str = str_concat(&mem, "key_", i64_to_str(&mem, i as i64))
+                assert_eq_bool(map_i64_remove(&m, k), true, "remove even key")
+            }
+        }
+        assert_eq_i64(map_i64_len(&m), 90, "90 keys left after even deletions")
+
+        // Verify odd keys remain and even keys are gone
+        for i in 0..180 {
+            let k: str = str_concat(&mem, "key_", i64_to_str(&mem, i as i64))
+            let res = map_i64_get(&m, k)
+            if i % 2 == 0 {
+                assert_eq_bool(res.found, false, "even key absent")
+            } else {
+                assert_eq_bool(res.found, true, "odd key present")
+                assert_eq_i64(res.value, (i as i64) * 7 + 1, "odd key value intact")
+            }
+        }
+
+        // Reinsert even keys with new values + 20 extra keys
+        for i in 0..200 {
+            if i % 2 == 0 || i >= 180 {
+                let k: str = str_concat(&mem, "key_", i64_to_str(&mem, i as i64))
+                map_i64_set(&m, k, (i as i64) * 11)
+            }
+        }
+        assert_eq_i64(map_i64_len(&m), 200, "200 keys after reinsert + extra")
+        for i in 0..200 {
+            let k: str = str_concat(&mem, "key_", i64_to_str(&mem, i as i64))
+            let res = map_i64_get(&m, k)
+            assert_eq_bool(res.found, true, "stress key found")
+            if i % 2 == 0 || i >= 180 {
+                assert_eq_i64(res.value, (i as i64) * 11, "reinserted/new key value")
+            } else {
+                assert_eq_i64(res.value, (i as i64) * 7 + 1, "original odd key value")
+            }
+        }
+    }
+}
+
+fn test_map_str_rehash_stress() {
+    arena mem {
+        var m = map_str_new(&mem)
+        for i in 0..160 {
+            let k: str = str_concat(&mem, "sk_", i64_to_str(&mem, i as i64))
+            let v: str = str_concat(&mem, "sv_", i64_to_str(&mem, (i as i64) * 2))
+            map_str_set(&m, k, v)
+        }
+        assert_eq_i64(map_str_len(&m), 160, "160 MapStrStr entries")
+        for i in 0..80 {
+            let k: str = str_concat(&mem, "sk_", i64_to_str(&mem, i as i64))
+            assert_eq_bool(map_str_remove(&m, k), true, "remove first 80")
+        }
+        assert_eq_i64(map_str_len(&m), 80, "80 entries remain")
+        for i in 0..80 {
+            let k: str = str_concat(&mem, "sk_", i64_to_str(&mem, i as i64))
+            let v: str = str_concat(&mem, "new_", i64_to_str(&mem, i as i64))
+            map_str_set(&m, k, v)
+        }
+        assert_eq_i64(map_str_len(&m), 160, "160 entries after reinsert")
+        assert_eq_str(map_str_get(&m, "sk_10").value, "new_10", "reinserted value")
+        assert_eq_str(map_str_get(&m, "sk_150").value, "sv_300", "preserved value")
+    }
+}

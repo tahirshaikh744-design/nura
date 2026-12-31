@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            cc: clang
+          - name: macos
+            os: macos-latest
+            cc: clang
+          - name: windows-x64
+            os: windows-latest
+            cc: cl
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure MSVC x64 developer environment
+        if: matrix.os == 'windows-latest'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build, test, and package (POSIX)
+        if: matrix.os != 'windows-latest'
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          sh "build.sh" --release --test --package
+
+      - name: Build, test, and package (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "build.ps1" -Release -Test -Package
+
+      - name: Upload POSIX archive
+        if: matrix.os != 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: "build/dist/*.tar.gz"
+          if-no-files-found: error
+
+      - name: Upload Windows archive
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: "build/dist/*.zip"
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: "dist"
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          (
+            cd "dist"
+            sha256sum ./*.tar.gz ./*.zip > "SHA256SUMS.txt"
+            cat "SHA256SUMS.txt"
+          )
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

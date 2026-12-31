@@ -1,0 +1,141 @@
+// Native test suite for std/arena.nura
+
+import "std/arena.nura"
+
+fn helper_alloc_i64(a: *Arena, count: i64, base: i64) -> *i64 {
+    let p: *i64 = arena_alloc_i64(a, count)
+    for i in 0..count {
+        p[i] = base + i
+    }
+    return p
+}
+
+fn test_arena_alloc_zero_and_u8() {
+    arena mem {
+        assert_eq_i64(arena_bytes_used(&mem), 0, "fresh arena has 0 bytes used")
+
+        let z0: *u8 = arena_alloc_zero(&mem, 0)
+        assert(z0 != null, "zero-byte alloc returns non-null aligned pointer")
+        assert(arena_bytes_used(&mem) >= 0, "bytes used non-negative after zero-byte alloc")
+
+        let z16: *u8 = arena_alloc_zero(&mem, 16)
+        assert(z16 != null, "16-byte alloc returns non-null")
+        for i in 0..16 {
+            assert_eq_i32(z16[i] as i32, 0, "arena_alloc_zero initializes bytes to 0")
+        }
+        assert(arena_bytes_used(&mem) >= 16, "bytes used tracks allocation")
+
+        let buf: *u8 = arena_alloc_u8(&mem, 10)
+        for i in 0..10 {
+            buf[i] = (i * 3 + 1) as u8
+        }
+        for i in 0..10 {
+            assert_eq_i32(buf[i] as i32, i * 3 + 1, "u8 values preserved")
+        }
+    }
+}
+
+fn test_arena_alloc_i64_and_str() {
+    arena mem {
+        let nums: *i64 = arena_alloc_i64(&mem, 5)
+        nums[0] = -9223372036854775808
+        nums[1] = -42
+        nums[2] = 0
+        nums[3] = 123456789
+        nums[4] = 9223372036854775807
+        assert_eq_i64(nums[0], -9223372036854775808, "i64 min stored")
+        assert_eq_i64(nums[1], -42, "negative i64 stored")
+        assert_eq_i64(nums[2], 0, "zero i64 stored")
+        assert_eq_i64(nums[3], 123456789, "positive i64 stored")
+        assert_eq_i64(nums[4], 9223372036854775807, "i64 max stored")
+
+        let strs: *str = arena_alloc_str(&mem, 3)
+        strs[0] = "alpha"
+        strs[1] = "beta"
+        strs[2] = "gamma"
+        assert_eq_str(strs[0], "alpha", "str slot 0")
+        assert_eq_str(strs[1], "beta", "str slot 1")
+        assert_eq_str(strs[2], "gamma", "str slot 2")
+        assert(arena_bytes_used(&mem) >= 5 * size_of(i64) + 3 * size_of(str), "bytes used reflects i64 and str allocs")
+    }
+}
+
+fn test_arena_copy_bytes_and_clear() {
+    arena mem {
+        let src: *u8 = arena_alloc_u8(&mem, 8)
+        let dst: *u8 = arena_alloc_u8(&mem, 8)
+        for i in 0..8 {
+            src[i] = (65 + i) as u8
+        }
+        arena_copy_bytes(dst, src, 8)
+        for i in 0..8 {
+            assert_eq_i32(dst[i] as i32, 65 + i, "arena_copy_bytes copied byte")
+        }
+
+        // Zero-length copy is a safe no-op
+        arena_copy_bytes(dst, src, 0)
+        assert_eq_i32(dst[0] as i32, 65, "zero-length copy leaves dst intact")
+
+        assert(arena_bytes_used(&mem) >= 16, "used before clear")
+        arena_clear(&mem)
+        assert_eq_i64(arena_bytes_used(&mem), 0, "arena_clear resets bytes used to 0")
+
+        let reused: *u8 = arena_alloc_zero(&mem, 24)
+        for i in 0..24 {
+            assert_eq_i32(reused[i] as i32, 0, "reallocated memory after clear is zeroed")
+        }
+        assert(arena_bytes_used(&mem) >= 24, "bytes used grows after clear")
+    }
+}
+
+fn test_arena_multi_chunk_over_64kb() {
+    arena mem {
+        let c1: *u8 = arena_alloc_u8(&mem, 40000)
+        let c2: *u8 = arena_alloc_u8(&mem, 40000)
+        let c3: *u8 = arena_alloc_u8(&mem, 70000)
+
+        c1[0] = 11 as u8
+        c1[39999] = 22 as u8
+        c2[0] = 33 as u8
+        c2[39999] = 44 as u8
+        c3[0] = 55 as u8
+        c3[69999] = 66 as u8
+
+        assert_eq_i32(c1[0] as i32, 11, "chunk 1 start")
+        assert_eq_i32(c1[39999] as i32, 22, "chunk 1 end")
+        assert_eq_i32(c2[0] as i32, 33, "chunk 2 start")
+        assert_eq_i32(c2[39999] as i32, 44, "chunk 2 end")
+        assert_eq_i32(c3[0] as i32, 55, "chunk 3 start")
+        assert_eq_i32(c3[69999] as i32, 66, "chunk 3 end")
+        assert(arena_bytes_used(&mem) >= 150000, "multi-chunk total bytes tracked")
+
+        arena_clear(&mem)
+        assert_eq_i64(arena_bytes_used(&mem), 0, "multi-chunk clear resets bytes used")
+
+        let c4: *u8 = arena_alloc_u8(&mem, 80000)
+        c4[79999] = 77 as u8
+        assert_eq_i32(c4[79999] as i32, 77, "large alloc after clear works")
+    }
+}
+
+fn test_arena_scoped_reuse() {
+    var total: i64 = 0
+    for round in 0..5 {
+        arena scratch {
+            let arr: *i64 = helper_alloc_i64(&scratch, 16, (round as i64) * 10)
+            total += arr[0] + arr[15]
+            assert(arena_bytes_used(&scratch) >= 16 * size_of(i64), "scoped arena tracks bytes")
+        }
+    }
+    // sum_{r=0..4} ((r*10) + (r*10 + 15)) = sum(20*r + 15) = 200 + 75 = 275
+    assert_eq_i64(total, 275, "scoped arena loop reuse sum")
+
+    arena outer {
+        let p: *i64 = helper_alloc_i64(&outer, 4, 100)
+        arena inner {
+            let q: *i64 = helper_alloc_i64(&inner, 4, 200)
+            assert_eq_i64(p[1] + q[2], 101 + 202, "nested arena reads outer and inner")
+        }
+        assert_eq_i64(p[3], 103, "outer arena intact after inner exits")
+    }
+}

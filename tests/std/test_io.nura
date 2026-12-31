@@ -1,0 +1,98 @@
+// Native test suite for std/io.nura
+
+import "std/arena.nura"
+import "std/str.nura"
+import "std/vec.nura"
+import "std/io.nura"
+
+fn test_io_write_exists_read_remove() {
+    let path: str = "build/test_io_rw_tmp.txt"
+    if io_file_exists(path) {
+        io_remove_file(path)
+    }
+    assert_eq_bool(io_file_exists(path), false, "file does not exist initially")
+
+    let payload: str = "hello nura io\nsecond line"
+    assert_eq_bool(io_write_file(path, payload), true, "io_write_file succeeds")
+    assert_eq_bool(io_file_exists(path), true, "io_file_exists true after write")
+
+    arena mem {
+        let res = io_read_file(&mem, path)
+        assert_eq_bool(res.ok, true, "io_read_file ok")
+        assert_eq_str(res.content, payload, "io_read_file content matches")
+    }
+
+    assert_eq_bool(io_remove_file(path), true, "io_remove_file removes file")
+    assert_eq_bool(io_file_exists(path), false, "file absent after remove")
+    assert_eq_bool(io_remove_file(path), false, "second io_remove_file returns false")
+}
+
+fn test_io_read_lines_lf_and_no_trailing_newline() {
+    let path1: str = "build/test_io_lf1_tmp.txt"
+    let path2: str = "build/test_io_lf2_tmp.txt"
+    assert_eq_bool(io_write_file(path1, "alpha\nbeta\ngamma\n"), true, "write LF trailing")
+    assert_eq_bool(io_write_file(path2, "one\ntwo"), true, "write LF no trailing")
+
+    arena mem {
+        let r1 = io_read_lines(&mem, path1)
+        assert_eq_bool(r1.ok, true, "read_lines LF trailing ok")
+        assert_eq_i64(r1.lines.len, 3, "trailing newline does not add empty line")
+        assert_eq_str(vec_str_get(&r1.lines, 0), "alpha", "line 0")
+        assert_eq_str(vec_str_get(&r1.lines, 1), "beta", "line 1")
+        assert_eq_str(vec_str_get(&r1.lines, 2), "gamma", "line 2")
+
+        let r2 = io_read_lines(&mem, path2)
+        assert_eq_bool(r2.ok, true, "read_lines LF no trailing ok")
+        assert_eq_i64(r2.lines.len, 2, "two lines without trailing newline")
+        assert_eq_str(vec_str_get(&r2.lines, 0), "one", "r2 line 0")
+        assert_eq_str(vec_str_get(&r2.lines, 1), "two", "r2 line 1")
+    }
+
+    assert_eq_bool(io_remove_file(path1), true, "cleanup path1")
+    assert_eq_bool(io_remove_file(path2), true, "cleanup path2")
+}
+
+fn test_io_read_lines_crlf() {
+    let path: str = "build/test_io_crlf_tmp.txt"
+    assert_eq_bool(io_write_file(path, "win1\r\nwin2\r\n\r\nwin4\r\n"), true, "write CRLF")
+
+    arena mem {
+        let r = io_read_lines(&mem, path)
+        assert_eq_bool(r.ok, true, "read_lines CRLF ok")
+        assert_eq_i64(r.lines.len, 4, "4 CRLF lines")
+        assert_eq_str(vec_str_get(&r.lines, 0), "win1", "crlf line 0")
+        assert_eq_str(vec_str_get(&r.lines, 1), "win2", "crlf line 1")
+        assert_eq_str(vec_str_get(&r.lines, 2), "", "crlf blank line 2")
+        assert_eq_str(vec_str_get(&r.lines, 3), "win4", "crlf line 3")
+    }
+
+    assert_eq_bool(io_remove_file(path), true, "cleanup crlf file")
+}
+
+fn test_io_empty_and_missing_files() {
+    let empty_path: str = "build/test_io_empty_tmp.txt"
+    let missing_path: str = "build/test_io_does_not_exist_999.txt"
+    if io_file_exists(missing_path) {
+        io_remove_file(missing_path)
+    }
+
+    assert_eq_bool(io_write_file(empty_path, ""), true, "write empty file")
+
+    arena mem {
+        let rf = io_read_file(&mem, empty_path)
+        assert_eq_bool(rf.ok, true, "read empty file ok")
+        assert_eq_str(rf.content, "", "empty file content is empty")
+
+        let rl = io_read_lines(&mem, empty_path)
+        assert_eq_bool(rl.ok, true, "read_lines empty file ok")
+        assert_eq_i64(rl.lines.len, 0, "empty file has 0 lines")
+
+        let mf = io_read_file(&mem, missing_path)
+        assert_eq_bool(mf.ok, false, "missing file io_read_file ok == false")
+
+        let ml = io_read_lines(&mem, missing_path)
+        assert_eq_bool(ml.ok, false, "missing file io_read_lines ok == false")
+    }
+
+    assert_eq_bool(io_remove_file(empty_path), true, "cleanup empty file")
+}

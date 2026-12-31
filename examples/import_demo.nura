@@ -1,0 +1,47 @@
+// Multi-file Nura example importing examples/math_lib.nura.
+
+import "math_lib.nura"
+
+extern fn puts(msg: *u8) -> i32
+
+fn main() -> i32 {
+    let p1 = Pair { a: 7, b: 5 }
+    let p2 = Pair { a: 3, b: 4 }
+
+    let sum_val: i32 = apply_op(OpKind::Add, p1)
+    let diff_val: i32 = apply_op(OpKind::Sub, p1)
+    let prod_val: i32 = apply_op(OpKind::Mul, p1)
+    let dot_val: i64 = pair_dot(p1, p2)
+
+    arena work {
+        let slot: *i32 = arena_alloc(&work, 16) as *i32
+        *slot = sum_val + diff_val + prod_val
+
+        puts(str_cstr(&work, op_name(OpKind::Mul)))
+
+        print_str("add=")
+        print_i32(sum_val)
+        println_str("")
+
+        print_str("sub=")
+        print_i32(diff_val)
+        println_str("")
+
+        print_str("mul=")
+        print_i32(prod_val)
+        println_str("")
+
+        print_str("dot=")
+        print_i64(dot_val)
+        println_str("")
+
+        print_str("combined=")
+        print_i32(*slot)
+        println_str("")
+    }
+
+    if sum_val == 12 && diff_val == 2 && prod_val == 35 && dot_val == 41 {
+        return 0
+    }
+    return 1
+}

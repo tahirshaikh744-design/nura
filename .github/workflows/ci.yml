@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  posix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-gcc
+            os: ubuntu-latest
+            cc: gcc
+          - name: ubuntu-clang
+            os: ubuntu-latest
+            cc: clang
+          - name: macos-clang
+            os: macos-latest
+            cc: clang
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check shell script syntax
+        run: |
+          for s in "build.sh" "benchmarks/run_benchmarks.sh" "tests/test_frontend.sh" "tests/test_compiler.sh" "tests/test_stdlib.sh" "tests/test_tooling.sh"; do
+            bash -n "$s"
+          done
+
+      - name: Strict C99 syntax check on compiler sources
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          "$CC" -std=c99 -Wall -Wextra -Werror -pedantic -Wvla -fsyntax-only \
+            "compiler/diag.c" \
+            "compiler/lexer.c" \
+            "compiler/parser.c" \
+            "compiler/ast_print.c" \
+            "compiler/loader.c" \
+            "compiler/sema.c" \
+            "compiler/codegen_c.c" \
+            "compiler/driver.c" \
+            "compiler/fmt.c" \
+            "compiler/main.c"
+
+      - name: Build, run test suites, and check formatting
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          sh "build.sh" --test
+
+      - name: Verify release packaging
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          sh "build.sh" --package
+
+  windows-msvc:
+    name: windows-msvc
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build, run test suites, and check formatting
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "build.ps1" -Test
+
+      - name: Verify release packaging
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "build.ps1" -Package

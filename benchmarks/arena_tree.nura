@@ -1,0 +1,48 @@
+// Nura Benchmark: Binary Tree Allocation & Checksum (benchmarks/arena_tree.nura)
+
+struct TreeNode {
+    val: i64
+    left: *TreeNode
+    right: *TreeNode
+}
+
+fn build_tree(a: *Arena, depth: i32, val: i64) -> *TreeNode {
+    let node: *TreeNode = arena_alloc(a, size_of(TreeNode)) as *TreeNode
+    node.val = val
+    if depth > 0 {
+        node.left = build_tree(a, depth - 1, val * 2)
+        node.right = build_tree(a, depth - 1, val * 2 + 1)
+    } else {
+        node.left = null
+        node.right = null
+    }
+    return node
+}
+
+fn check_tree(node: *TreeNode) -> i64 {
+    if node == null {
+        return 0
+    }
+    return node.val + check_tree(node.left) + check_tree(node.right)
+}
+
+fn main() -> i32 {
+    let depth: i32 = 15
+    let iterations: i32 = 30
+    var total_checksum: i64 = 0
+
+    for iter in 0..iterations {
+        arena tree_mem {
+            let root: *TreeNode = build_tree(&tree_mem, depth, (iter as i64) + 1)
+            total_checksum += check_tree(root)
+        }
+    }
+
+    print_str("checksum=")
+    print_i64(total_checksum)
+    println_str("")
+    print_str("iterations=")
+    print_i32(iterations)
+    println_str("")
+    return 0
+}

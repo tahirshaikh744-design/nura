@@ -1,0 +1,73 @@
+// Nura v0.1 Showcase: Word Frequency Counter
+// Uses all 5 standard library modules inside a scoped arena.
+
+import "std/arena.nura"
+import "std/str.nura"
+import "std/vec.nura"
+import "std/map.nura"
+import "std/io.nura"
+
+fn main() -> i32 {
+    let sample_path: str = "nura_word_count_sample.txt"
+    let sample_text: str = "  Nura   arena  code \r\n nura Arena C99 \n  NURA  safe  fast  \r\n"
+
+    arena mem {
+        let wrote: bool = io_write_file(sample_path, sample_text)
+        assert(wrote, "failed to write sample text file")
+        assert(io_file_exists(sample_path), "sample text file should exist")
+
+        let read_res = io_read_lines(&mem, sample_path)
+        assert(read_res.ok, "failed to read sample lines")
+
+        var counts = map_i64_new(&mem)
+        var parts = vec_str_new(&mem)
+        var total_words: i64 = 0
+        let line_count: i64 = vec_str_len(&read_res.lines)
+
+        for li in 0..line_count {
+            let line: str = vec_str_get(&read_res.lines, li)
+            parts = str_split(&mem, line, ' ' as u8)
+            let part_count: i64 = vec_str_len(&parts)
+            for pi in 0..part_count {
+                let raw_tok: str = vec_str_get(&parts, pi)
+                let lowered: str = str_to_lower(&mem, raw_tok)
+                let tok: str = str_trim(lowered)
+                if !str_is_empty(tok) {
+                    total_words += 1
+                    let prev = map_i64_get(&counts, tok)
+                    if prev.found {
+                        map_i64_set(&counts, tok, prev.value + 1)
+                    } else {
+                        map_i64_set(&counts, tok, 1)
+                    }
+                }
+            }
+        }
+
+        let nura_res = map_i64_get(&counts, "nura")
+        let arena_res = map_i64_get(&counts, "arena")
+        assert(nura_res.found && arena_res.found, "expected 'nura' and 'arena' keys")
+        assert(arena_bytes_used(&mem) > 0, "expected arena allocations")
+
+        var sb = sb_new(&mem)
+        sb_push_str(&sb, "lines=")
+        sb_push_i64(&sb, line_count)
+        sb_push_str(&sb, "\ntotal_words=")
+        sb_push_i64(&sb, total_words)
+        sb_push_str(&sb, "\nunique_words=")
+        sb_push_i64(&sb, map_i64_len(&counts))
+        sb_push_str(&sb, "\ncount_nura=")
+        sb_push_i64(&sb, nura_res.value)
+        sb_push_str(&sb, "\ncount_arena=")
+        sb_push_i64(&sb, arena_res.value)
+
+        let summary: str = sb_to_str(&sb)
+        io_println(summary)
+
+        let removed: bool = io_remove_file(sample_path)
+        assert(removed, "failed to remove sample text file")
+        assert(!io_file_exists(sample_path), "sample text file should be deleted")
+    }
+
+    return 0
+}

@@ -1,0 +1,66 @@
+// Nura Benchmark: String-Keyed Open-Addressed Hash Map (benchmarks/map_bench.nura)
+
+import "std/arena.nura"
+import "std/str.nura"
+import "std/map.nura"
+
+fn make_key(sb: *StrBuilder, idx: i64) -> str {
+    sb_clear(sb)
+    sb_push_str(sb, "key_")
+    sb_push_i64(sb, idx)
+    return sb_to_str(sb)
+}
+
+fn main() -> i32 {
+    let n_insert: i32 = 20000
+    let n_lookups: i32 = 60000
+    let n_remove: i32 = 5000
+
+    arena mem {
+        var sb = sb_new(&mem)
+        var m = map_i64_new(&mem)
+
+        for i in 0..n_insert {
+            let key: str = make_key(&sb, i as i64)
+            map_i64_set(&m, key, (i as i64) * 17 + 3)
+        }
+
+        var checksum: i64 = 0
+        for q in 0..n_lookups {
+            let idx: i64 = ((q as i64) * 7919) % 25000
+            let key: str = make_key(&sb, idx)
+            let res = map_i64_get(&m, key)
+            if res.found {
+                checksum += res.value + 1
+            } else {
+                checksum += 1
+            }
+        }
+
+        for r in 0..n_remove {
+            let key: str = make_key(&sb, (r as i64) * 4)
+            if map_i64_remove(&m, key) {
+                checksum += 7
+            }
+        }
+
+        for i in 0..n_insert {
+            let key: str = make_key(&sb, i as i64)
+            let res = map_i64_get(&m, key)
+            if res.found {
+                checksum += res.value
+            } else {
+                checksum += 3
+            }
+        }
+
+        print_str("len=")
+        print_i64(map_i64_len(&m))
+        println_str("")
+        print_str("checksum=")
+        print_i64(checksum)
+        println_str("")
+    }
+
+    return 0
+}

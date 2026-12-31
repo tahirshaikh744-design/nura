@@ -1,0 +1,36 @@
+// Reusable math module imported by examples/import_demo.nura.
+
+enum OpKind {
+    Add,
+    Sub,
+    Mul,
+}
+
+struct Pair {
+    a: i32
+    b: i32
+}
+
+fn apply_op(op: OpKind, p: Pair) -> i32 {
+    if op == OpKind::Add {
+        return p.a + p.b
+    } else if op == OpKind::Sub {
+        return p.a - p.b
+    } else {
+        return p.a * p.b
+    }
+}
+
+fn pair_dot(lhs: Pair, rhs: Pair) -> i64 {
+    return (lhs.a as i64) * (rhs.a as i64) + (lhs.b as i64) * (rhs.b as i64)
+}
+
+fn op_name(op: OpKind) -> str {
+    if op == OpKind::Add {
+        return "Add"
+    } else if op == OpKind::Sub {
+        return "Sub"
+    } else {
+        return "Mul"
+    }
+}

@@ -1,0 +1,76 @@
+// Nura v0.1 example: structs, enums, functions, loops, extern fn, and str.
+/* Nestable block comments are supported:
+   /* nested comment */
+   Everything here is ignored cleanly by the lexer.
+*/
+
+extern fn puts(msg: *u8) -> i32
+
+enum LogLevel {
+    Info,
+    Warn,
+    Error,
+}
+
+struct Greeting {
+    label: str
+    code: i32
+    level: LogLevel
+}
+
+fn banner(title: str) {
+    arena msg_mem {
+        puts(str_cstr(&msg_mem, title))
+    }
+}
+
+fn describe_level(level: LogLevel) -> str {
+    if level == LogLevel::Info {
+        return "INFO"
+    } else if level == LogLevel::Warn {
+        return "WARN"
+    } else {
+        return "ERROR"
+    }
+}
+
+fn sum_while(limit: i32) -> i32 {
+    var total: i32 = 0
+    var step: i32 = 1
+    while step <= limit {
+        total += step
+        step += 1
+    }
+    return total
+}
+
+fn main() -> i32 {
+    banner("=== Nura v0.1 Hello Example ===")
+
+    let entry = Greeting {
+        label: "Welcome to Nura",
+        code: 200,
+        level: LogLevel::Info,
+    }
+
+    println_str(entry.label)
+    println_str(describe_level(entry.level))
+
+    var accum: i32 = sum_while(5)
+    for i in 0..4 {
+        if i == 2 {
+            continue
+        }
+        accum += i
+    }
+
+    print_str("accum=")
+    print_i32(accum)
+    println_str("")
+
+    if entry.code == 200 && accum == 19 && str_contains(entry.label, "Nura") {
+        println_str("status=ok")
+        return 0
+    }
+    return 1
+}

@@ -1,0 +1,92 @@
+// Nura Standard Library: Standard I/O & File System Helpers (std/io.nura)
+
+import "std/arena.nura"
+import "std/str.nura"
+import "std/vec.nura"
+
+struct IoReadResult {
+    ok: bool
+    content: str
+}
+
+struct IoLinesResult {
+    ok: bool
+    lines: VecStr
+}
+
+fn io_print(s: str) {
+    print_str(s)
+}
+
+fn io_println(s: str) {
+    println_str(s)
+}
+
+fn io_eprint(s: str) {
+    eprint_str(s)
+}
+
+fn io_eprintln(s: str) {
+    eprintln_str(s)
+}
+
+fn io_read_file(a: *Arena, path: str) -> IoReadResult {
+    var ok: bool = false
+    let content: str = io_read_file_raw(a, path, &ok)
+    return IoReadResult {
+        ok: ok,
+        content: content,
+    }
+}
+
+fn io_write_file(path: str, content: str) -> bool {
+    return io_write_file_raw(path, content)
+}
+
+fn io_file_exists(path: str) -> bool {
+    return io_file_exists_raw(path)
+}
+
+fn io_remove_file(path: str) -> bool {
+    return io_remove_file_raw(path)
+}
+
+fn io_read_lines(a: *Arena, path: str) -> IoLinesResult {
+    let res = io_read_file(a, path)
+    if !res.ok {
+        return IoLinesResult {
+            ok: false,
+            lines: vec_str_new(a),
+        }
+    }
+    var lines = vec_str_new(a)
+    let content: str = res.content
+    if content.len == 0 {
+        return IoLinesResult {
+            ok: true,
+            lines: lines,
+        }
+    }
+    var start: i32 = 0
+    for i in 0..content.len {
+        if content[i] == '\n' {
+            var end: i32 = i
+            if end > start && content[end - 1] == '\r' {
+                end -= 1
+            }
+            vec_str_push(&lines, content[start..end])
+            start = i + 1
+        }
+    }
+    if start < content.len {
+        var end: i32 = content.len
+        if end > start && content[end - 1] == '\r' {
+            end -= 1
+        }
+        vec_str_push(&lines, content[start..end])
+    }
+    return IoLinesResult {
+        ok: true,
+        lines: lines,
+    }
+}

@@ -1,0 +1,38 @@
+// Nura Standard Library: Arena Allocation Helpers (std/arena.nura)
+
+fn arena_alloc_zero(a: *Arena, bytes: i64) -> *u8 {
+    assert(bytes >= 0, "arena_alloc_zero: bytes must be non-negative")
+    return arena_alloc(a, bytes)
+}
+
+fn arena_alloc_u8(a: *Arena, count: i64) -> *u8 {
+    assert(count >= 0, "arena_alloc_u8: count must be non-negative")
+    return arena_alloc(a, count)
+}
+
+fn arena_alloc_i64(a: *Arena, count: i64) -> *i64 {
+    assert(count >= 0, "arena_alloc_i64: count must be non-negative")
+    let elem_sz: i64 = size_of(i64)
+    assert(count <= 9223372036854775807 / elem_sz, "arena_alloc_i64: byte size overflow")
+    return arena_alloc(a, count * elem_sz) as *i64
+}
+
+fn arena_alloc_str(a: *Arena, count: i64) -> *str {
+    assert(count >= 0, "arena_alloc_str: count must be non-negative")
+    let elem_sz: i64 = size_of(str)
+    assert(count <= 9223372036854775807 / elem_sz, "arena_alloc_str: byte size overflow")
+    return arena_alloc(a, count * elem_sz) as *str
+}
+
+fn arena_copy_bytes(dst: *u8, src: *u8, len: i64) {
+    assert(len >= 0, "arena_copy_bytes: len must be non-negative")
+    mem_copy(dst, src, len)
+}
+
+fn arena_bytes_used(a: *Arena) -> i64 {
+    return arena_used(a)
+}
+
+fn arena_clear(a: *Arena) {
+    arena_reset(a)
+}

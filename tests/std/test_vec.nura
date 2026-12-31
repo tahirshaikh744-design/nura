@@ -1,0 +1,136 @@
+// Native test suite for std/vec.nura
+
+import "std/arena.nura"
+import "std/str.nura"
+import "std/vec.nura"
+
+fn test_vec_u8_ops_and_stress() {
+    arena mem {
+        var v = vec_u8_with_cap(&mem, 4)
+        assert_eq_bool(vec_u8_is_empty(&v), true, "vec_u8 initially empty")
+        assert_eq_i64(vec_u8_len(&v), 0, "vec_u8 len 0")
+        assert(vec_u8_cap(&v) >= 16, "vec_u8 min cap 16")
+        assert_eq_str(vec_u8_as_str(&v), "", "empty vec_u8_as_str")
+
+        vec_u8_push_str(&v, "nura")
+        vec_u8_push(&v, '!')
+        assert_eq_i64(vec_u8_len(&v), 5, "vec_u8 len after push_str + push")
+        assert_eq_str(vec_u8_as_str(&v), "nura!", "vec_u8_as_str")
+        assert_eq_i32(vec_u8_get(&v, 0) as i32, 'n' as i32, "vec_u8_get")
+
+        vec_u8_set(&v, 4, '?')
+        assert_eq_str(vec_u8_as_str(&v), "nura?", "vec_u8_set")
+        assert_eq_i32(vec_u8_pop(&v) as i32, '?' as i32, "vec_u8_pop")
+        assert_eq_i64(vec_u8_len(&v), 4, "vec_u8 len after pop")
+
+        vec_u8_clear(&v)
+        assert_eq_bool(vec_u8_is_empty(&v), true, "vec_u8 clear")
+
+        var big = vec_u8_new(&mem)
+        for i in 0..260 {
+            vec_u8_push(&big, (i % 251) as u8)
+        }
+        assert_eq_i64(vec_u8_len(&big), 260, "vec_u8 260-item stress len")
+        assert(vec_u8_cap(&big) >= 260, "vec_u8 capacity grew")
+        for i in 0..260 {
+            assert_eq_i32(vec_u8_get(&big, i as i64) as i32, i % 251, "vec_u8 stress item intact")
+        }
+    }
+}
+
+fn test_vec_i64_ops_and_stress() {
+    arena mem {
+        var v = vec_i64_with_cap(&mem, 2)
+        assert_eq_bool(vec_i64_is_empty(&v), true, "vec_i64 empty")
+        assert(vec_i64_cap(&v) >= 8, "vec_i64 min cap 8")
+        assert_eq_i64(vec_i64_sum(&v), 0, "empty sum is 0")
+        assert_eq_bool(vec_i64_contains(&v, 10), false, "empty contains false")
+
+        vec_i64_push(&v, 10)
+        vec_i64_push(&v, -3)
+        vec_i64_push(&v, 7)
+        assert_eq_i64(vec_i64_len(&v), 3, "vec_i64 len 3")
+        assert_eq_i64(vec_i64_sum(&v), 14, "vec_i64 sum 14")
+        assert_eq_bool(vec_i64_contains(&v, -3), true, "contains -3")
+        assert_eq_bool(vec_i64_contains(&v, 99), false, "does not contain 99")
+
+        vec_i64_set(&v, 1, 20)
+        assert_eq_i64(vec_i64_get(&v, 1), 20, "vec_i64_set/get")
+        assert_eq_i64(vec_i64_pop(&v), 7, "vec_i64_pop")
+        assert_eq_i64(vec_i64_sum(&v), 30, "vec_i64 sum after set+pop")
+
+        vec_i64_clear(&v)
+        assert_eq_bool(vec_i64_is_empty(&v), true, "vec_i64_clear")
+
+        var big = vec_i64_new(&mem)
+        var expected_sum: i64 = 0
+        for i in 0..250 {
+            let val: i64 = (i as i64) * 3 - 100
+            vec_i64_push(&big, val)
+            expected_sum += val
+        }
+        assert_eq_i64(vec_i64_len(&big), 250, "vec_i64 250-item stress len")
+        assert(vec_i64_cap(&big) >= 250, "vec_i64 capacity grew")
+        assert_eq_i64(vec_i64_sum(&big), expected_sum, "vec_i64 250-item sum")
+        assert_eq_bool(vec_i64_contains(&big, 249 * 3 - 100), true, "vec_i64 contains last element")
+        for i in 0..250 {
+            assert_eq_i64(vec_i64_get(&big, i as i64), (i as i64) * 3 - 100, "vec_i64 element intact")
+        }
+    }
+}
+
+fn test_vec_str_ops_and_stress() {
+    arena mem {
+        var v = vec_str_with_cap(&mem, 3)
+        assert_eq_bool(vec_str_is_empty(&v), true, "vec_str empty")
+        assert(vec_str_cap(&v) >= 8, "vec_str min cap 8")
+
+        vec_str_push(&v, "one")
+        vec_str_push(&v, "two")
+        vec_str_push(&v, "three")
+        assert_eq_i64(vec_str_len(&v), 3, "vec_str len 3")
+        assert_eq_str(vec_str_get(&v, 1), "two", "vec_str_get")
+
+        vec_str_set(&v, 1, "TWO")
+        assert_eq_str(vec_str_get(&v, 1), "TWO", "vec_str_set")
+        assert_eq_str(vec_str_pop(&v), "three", "vec_str_pop")
+        assert_eq_i64(vec_str_len(&v), 2, "vec_str len after pop")
+
+        vec_str_clear(&v)
+        assert_eq_bool(vec_str_is_empty(&v), true, "vec_str_clear")
+
+        var big = vec_str_new(&mem)
+        for i in 0..220 {
+            let s: str = str_concat(&mem, "item_", i64_to_str(&mem, i as i64))
+            vec_str_push(&big, s)
+        }
+        assert_eq_i64(vec_str_len(&big), 220, "vec_str 220-item stress len")
+        assert(vec_str_cap(&big) >= 220, "vec_str capacity grew")
+        assert_eq_str(vec_str_get(&big, 0), "item_0", "vec_str item 0")
+        assert_eq_str(vec_str_get(&big, 219), "item_219", "vec_str item 219")
+    }
+}
+
+fn test_str_split_and_join() {
+    arena mem {
+        var empty_split = str_split(&mem, "", ',')
+        assert_eq_i64(vec_str_len(&empty_split), 0, "split empty string yields 0 items")
+        assert_eq_str(str_join(&mem, &empty_split, ","), "", "join empty VecStr yields empty")
+
+        var single = str_split(&mem, "nura", ',')
+        assert_eq_i64(vec_str_len(&single), 1, "split single item")
+        assert_eq_str(vec_str_get(&single, 0), "nura", "split single value")
+        assert_eq_str(str_join(&mem, &single, "::"), "nura", "join single item")
+
+        var parts = str_split(&mem, ",a,,b,", ',')
+        assert_eq_i64(vec_str_len(&parts), 5, "split preserves leading/trailing/empty fields")
+        assert_eq_str(vec_str_get(&parts, 0), "", "part 0")
+        assert_eq_str(vec_str_get(&parts, 1), "a", "part 1")
+        assert_eq_str(vec_str_get(&parts, 2), "", "part 2")
+        assert_eq_str(vec_str_get(&parts, 3), "b", "part 3")
+        assert_eq_str(vec_str_get(&parts, 4), "", "part 4")
+
+        assert_eq_str(str_join(&mem, &parts, "|"), "|a||b|", "join round-trip with |")
+        assert_eq_str(str_join(&mem, &parts, ""), "ab", "join with empty separator")
+    }
+}

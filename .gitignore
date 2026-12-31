@@ -1,0 +1,11 @@
+# Build outputs
+build/
+*.o
+*.obj
+*.exe
+*.out
+*.gen.c
+
+# Editor & OS metadata
+.vscode/
+.DS_Store

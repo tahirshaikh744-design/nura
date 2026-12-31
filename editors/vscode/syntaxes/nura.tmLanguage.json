@@ -1,0 +1,253 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Nura",
+  "scopeName": "source.nura",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#chars"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#intrinsics"
+    },
+    {
+      "include": "#enum_variant"
+    },
+    {
+      "include": "#functions"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#operators"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.nura",
+          "match": "//.*$"
+        },
+        {
+          "include": "#block_comment"
+        }
+      ]
+    },
+    "block_comment": {
+      "name": "comment.block.nura",
+      "begin": "/\\*",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.begin.nura"
+        }
+      },
+      "end": "\\*/",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.end.nura"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#block_comment"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.nura",
+      "begin": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.nura"
+        }
+      },
+      "end": "\"|$",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.nura"
+        }
+      },
+      "patterns": [
+        {
+          "name": "constant.character.escape.nura",
+          "match": "\\\\(?:n|t|r|\"|'|\\\\|0)"
+        },
+        {
+          "name": "invalid.illegal.escape.nura",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "chars": {
+      "name": "string.quoted.single.nura",
+      "begin": "'",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.nura"
+        }
+      },
+      "end": "'|$",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.nura"
+        }
+      },
+      "patterns": [
+        {
+          "name": "constant.character.escape.nura",
+          "match": "\\\\(?:n|t|r|\"|'|\\\\|0)"
+        },
+        {
+          "name": "invalid.illegal.escape.nura",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.nura",
+          "match": "\\b0[xX][0-9A-Fa-f]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.nura",
+          "match": "\\b0[bB][01]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.nura",
+          "match": "\\b(?:[0-9]+\\.[0-9]+(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)\\b"
+        },
+        {
+          "name": "constant.numeric.integer.nura",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.nura",
+          "match": "\\b(if|else|while|for|in|break|continue|return)\\b"
+        },
+        {
+          "name": "keyword.declaration.nura",
+          "match": "\\b(fn|extern|struct|enum|let|var|arena|import)\\b"
+        },
+        {
+          "name": "keyword.operator.cast.nura",
+          "match": "\\bas\\b"
+        },
+        {
+          "name": "constant.language.nura",
+          "match": "\\b(true|false|null)\\b"
+        }
+      ]
+    },
+    "intrinsics": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.nura",
+          "match": "\\b(arena_alloc|arena_used|arena_reset|str_len|str_eq|str_contains|str_cstr|str_from_parts|print_str|println_str|print_i32|print_i64|print_u32|print_u64|print_f64|print_bool|eprint_str|eprintln_str|size_of|mem_copy|assert|assert_eq_i32|assert_eq_i64|assert_eq_u32|assert_eq_u64|assert_eq_bool|assert_eq_str|io_read_file_raw|io_write_file_raw|io_file_exists_raw|io_remove_file_raw|exit_code)\\b"
+        }
+      ]
+    },
+    "enum_variant": {
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(::)\\s*([A-Za-z_][A-Za-z0-9_]*)\\b",
+      "captures": {
+        "1": {
+          "name": "entity.name.type.enum.nura"
+        },
+        "2": {
+          "name": "keyword.operator.namespace.nura"
+        },
+        "3": {
+          "name": "constant.other.enum.nura"
+        }
+      }
+    },
+    "functions": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.nura"
+            },
+            "2": {
+              "name": "entity.name.function.nura"
+            }
+          }
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.call.nura"
+            }
+          }
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.nura",
+          "match": "\\b(void|bool|u8|i32|i64|u32|u64|f32|f64|str|Arena)\\b"
+        },
+        {
+          "name": "entity.name.type.nura",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.nura",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.namespace.nura",
+          "match": "::"
+        },
+        {
+          "name": "keyword.operator.range.nura",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.assignment.compound.nura",
+          "match": "\\+=|-=|\\*=|/="
+        },
+        {
+          "name": "keyword.operator.comparison.nura",
+          "match": "==|!=|<=|>="
+        },
+        {
+          "name": "keyword.operator.logical.nura",
+          "match": "&&|\\|\\|"
+        },
+        {
+          "name": "keyword.operator.bitwise.shift.nura",
+          "match": "<<|>>"
+        },
+        {
+          "name": "keyword.operator.nura",
+          "match": "[+\\-*/%&|^~!<>=]"
+        }
+      ]
+    }
+  }
+}

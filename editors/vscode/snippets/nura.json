@@ -1,0 +1,73 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:arg: i32}) -> ${3:i32} {",
+      "    ${0:return 0}",
+      "}"
+    ],
+    "description": "Define a Nura function"
+  },
+  "Main Function": {
+    "prefix": "main",
+    "body": [
+      "fn main() -> i32 {",
+      "    ${0:return 0}",
+      "}"
+    ],
+    "description": "Define the main entrypoint function"
+  },
+  "Scoped Arena": {
+    "prefix": "arena",
+    "body": [
+      "arena ${1:scratch} {",
+      "    ${0}",
+      "}"
+    ],
+    "description": "Create a deterministic scoped arena block"
+  },
+  "Struct Declaration": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Name} {",
+      "    ${2:field}: ${3:i64}",
+      "}"
+    ],
+    "description": "Define a struct type"
+  },
+  "Enum Declaration": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "    ${2:VariantA},",
+      "    ${3:VariantB},",
+      "}"
+    ],
+    "description": "Define an enum type"
+  },
+  "For Range Loop": {
+    "prefix": "for",
+    "body": [
+      "for ${1:i} in ${2:0}..${3:n} {",
+      "    ${0}",
+      "}"
+    ],
+    "description": "Iterate over a half-open integer range"
+  },
+  "Unit Test Function": {
+    "prefix": "test",
+    "body": [
+      "fn test_${1:behavior}() {",
+      "    ${0:assert(true, \"expected condition\")}",
+      "}"
+    ],
+    "description": "Define a nurac test function"
+  },
+  "Import Standard Library Module": {
+    "prefix": "importstd",
+    "body": [
+      "import \"std/${1|arena,str,vec,map,io|}.nura\""
+    ],
+    "description": "Import a module from the Nura standard library"
+  }
+}

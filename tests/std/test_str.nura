@@ -1,0 +1,173 @@
+// Native test suite for std/str.nura
+
+import "std/arena.nura"
+import "std/str.nura"
+
+fn test_str_inspection() {
+    assert_eq_bool(str_is_empty(""), true, "empty string")
+    assert_eq_bool(str_is_empty("a"), false, "non-empty string")
+
+    assert_eq_bool(str_starts_with("nura language", "nura"), true, "starts_with match")
+    assert_eq_bool(str_starts_with("nura", ""), true, "starts_with empty prefix")
+    assert_eq_bool(str_starts_with("nura", "nura!"), false, "starts_with longer prefix")
+    assert_eq_bool(str_starts_with("nura", "lang"), false, "starts_with mismatch")
+
+    assert_eq_bool(str_ends_with("nura language", "language"), true, "ends_with match")
+    assert_eq_bool(str_ends_with("nura", ""), true, "ends_with empty suffix")
+    assert_eq_bool(str_ends_with("nura", "xnura"), false, "ends_with longer suffix")
+    assert_eq_bool(str_ends_with("nura", "abc"), false, "ends_with mismatch")
+
+    assert_eq_i32(str_index_of("banana", "na"), 2, "index_of first hit")
+    assert_eq_i32(str_index_of("banana", ""), 0, "index_of empty needle")
+    assert_eq_i32(str_index_of("banana", "xyz"), -1, "index_of miss")
+    assert_eq_i32(str_index_of("hi", "hello"), -1, "index_of needle too long")
+
+    assert_eq_i32(str_last_index_of("banana", "na"), 4, "last_index_of last hit")
+    assert_eq_i32(str_last_index_of("banana", ""), 6, "last_index_of empty needle")
+    assert_eq_i32(str_last_index_of("banana", "xyz"), -1, "last_index_of miss")
+
+    assert_eq_i32(str_count("aaaa", "aa"), 2, "str_count non-overlapping")
+    assert_eq_i32(str_count("abc", "x"), 0, "str_count zero hits")
+    assert_eq_i32(str_count("abc", ""), 0, "str_count empty needle")
+
+    assert_eq_i32(str_cmp("abc", "abc"), 0, "str_cmp equal")
+    assert(str_cmp("abc", "abd") < 0, "str_cmp less")
+    assert(str_cmp("abd", "abc") > 0, "str_cmp greater")
+    assert(str_cmp("ab", "abc") < 0, "str_cmp shorter prefix")
+    assert(str_cmp("abc", "ab") > 0, "str_cmp longer")
+}
+
+fn test_str_trim_and_slice() {
+    assert_eq_bool(str_is_space(' '), true, "space is whitespace")
+    assert_eq_bool(str_is_space('\t'), true, "tab is whitespace")
+    assert_eq_bool(str_is_space('\n'), true, "lf is whitespace")
+    assert_eq_bool(str_is_space('\r'), true, "cr is whitespace")
+    assert_eq_bool(str_is_space(11 as u8), true, "vt is whitespace")
+    assert_eq_bool(str_is_space(12 as u8), true, "ff is whitespace")
+    assert_eq_bool(str_is_space('A'), false, "letter not whitespace")
+
+    let raw: str = " \t\r\n hello world \n\t "
+    assert_eq_str(str_trim_left(raw), "hello world \n\t ", "trim_left")
+    assert_eq_str(str_trim_right(raw), " \t\r\n hello world", "trim_right")
+    assert_eq_str(str_trim(raw), "hello world", "trim both")
+    assert_eq_str(str_trim("   \t\n  "), "", "trim all whitespace")
+    assert_eq_str(str_trim(""), "", "trim empty")
+    assert_eq_str(str_trim("nura"), "nura", "trim unchanged")
+
+    assert_eq_str(str_substr("abcdef", 1, 4), "bcd", "substr middle")
+    assert_eq_str(str_substr("abcdef", 0, 0), "", "substr empty")
+    assert_eq_str(str_substr("abcdef", 0, 6), "abcdef", "substr full")
+}
+
+fn test_str_arena_transforms() {
+    arena mem {
+        let cloned: str = str_clone(&mem, "nura")
+        assert_eq_str(cloned, "nura", "str_clone non-empty")
+        assert_eq_str(str_clone(&mem, ""), "", "str_clone empty")
+
+        assert_eq_str(str_concat(&mem, "hello ", "world"), "hello world", "str_concat")
+        assert_eq_str(str_concat(&mem, "", "abc"), "abc", "str_concat left empty")
+        assert_eq_str(str_concat(&mem, "", ""), "", "str_concat both empty")
+
+        assert_eq_str(str_repeat(&mem, "ab", 3), "ababab", "str_repeat 3")
+        assert_eq_str(str_repeat(&mem, "ab", 0), "", "str_repeat 0")
+        assert_eq_str(str_repeat(&mem, "", 5), "", "str_repeat empty")
+
+        assert_eq_str(str_to_upper(&mem, "Nura-123!"), "NURA-123!", "str_to_upper")
+        assert_eq_str(str_to_lower(&mem, "Nura-123!"), "nura-123!", "str_to_lower")
+        assert_eq_str(str_to_upper(&mem, ""), "", "str_to_upper empty")
+
+        assert_eq_str(str_replace_all(&mem, "foo bar foo", "foo", "baz"), "baz bar baz", "replace same len")
+        assert_eq_str(str_replace_all(&mem, "a-b-c", "-", "-->"), "a-->b-->c", "replace grow")
+        assert_eq_str(str_replace_all(&mem, "a--b--c", "--", ""), "abc", "replace delete")
+        assert_eq_str(str_replace_all(&mem, "xxx", "x", ""), "", "replace all to empty")
+        assert_eq_str(str_replace_all(&mem, "hello", "z", "y"), "hello", "replace no hits")
+        assert_eq_str(str_replace_all(&mem, "hello", "", "y"), "hello", "replace empty from")
+    }
+}
+
+fn test_str_parse_i64_valid_and_limits() {
+    let r0 = str_parse_i64("0")
+    assert_eq_bool(r0.ok, true, "parse 0 ok")
+    assert_eq_i64(r0.value, 0, "parse 0 val")
+
+    let rp = str_parse_i64("+42")
+    assert_eq_bool(rp.ok, true, "parse +42 ok")
+    assert_eq_i64(rp.value, 42, "parse +42 val")
+
+    let rn = str_parse_i64("-42")
+    assert_eq_bool(rn.ok, true, "parse -42 ok")
+    assert_eq_i64(rn.value, -42, "parse -42 val")
+
+    let r_neg_zero = str_parse_i64("-0")
+    assert_eq_bool(r_neg_zero.ok, true, "parse -0 ok")
+    assert_eq_i64(r_neg_zero.value, 0, "parse -0 val")
+
+    let r_max = str_parse_i64("9223372036854775807")
+    assert_eq_bool(r_max.ok, true, "parse INT64_MAX ok")
+    assert_eq_i64(r_max.value, 9223372036854775807, "parse INT64_MAX val")
+
+    let r_min = str_parse_i64("-9223372036854775808")
+    assert_eq_bool(r_min.ok, true, "parse INT64_MIN ok")
+    assert_eq_i64(r_min.value, -9223372036854775808, "parse INT64_MIN val")
+}
+
+fn test_str_parse_i64_invalid_and_overflow() {
+    assert_eq_bool(str_parse_i64("").ok, false, "parse empty invalid")
+    assert_eq_bool(str_parse_i64("+").ok, false, "parse + invalid")
+    assert_eq_bool(str_parse_i64("-").ok, false, "parse - invalid")
+    assert_eq_bool(str_parse_i64("abc").ok, false, "parse alpha invalid")
+    assert_eq_bool(str_parse_i64("12a").ok, false, "parse trailing alpha invalid")
+    assert_eq_bool(str_parse_i64(" 42").ok, false, "parse leading space invalid")
+    assert_eq_bool(str_parse_i64("9223372036854775808").ok, false, "parse INT64_MAX+1 overflow")
+    assert_eq_bool(str_parse_i64("-9223372036854775809").ok, false, "parse INT64_MIN-1 overflow")
+    assert_eq_bool(str_parse_i64("99999999999999999999").ok, false, "parse huge overflow")
+}
+
+fn test_str_formatting_i64_and_hex() {
+    arena mem {
+        assert_eq_str(i64_to_str(&mem, 0), "0", "i64_to_str 0")
+        assert_eq_str(i64_to_str(&mem, 7), "7", "i64_to_str 7")
+        assert_eq_str(i64_to_str(&mem, -7), "-7", "i64_to_str -7")
+        assert_eq_str(i64_to_str(&mem, 1234567890), "1234567890", "i64_to_str positive")
+        assert_eq_str(i64_to_str(&mem, -9876543210), "-9876543210", "i64_to_str negative")
+        assert_eq_str(i64_to_str(&mem, 9223372036854775807), "9223372036854775807", "i64_to_str max")
+        assert_eq_str(i64_to_str(&mem, -9223372036854775808), "-9223372036854775808", "i64_to_str min")
+
+        assert_eq_str(u64_to_hex(&mem, 0 as u64), "0x0", "u64_to_hex 0")
+        assert_eq_str(u64_to_hex(&mem, 15 as u64), "0xf", "u64_to_hex 15")
+        assert_eq_str(u64_to_hex(&mem, 255 as u64), "0xff", "u64_to_hex 255")
+        assert_eq_str(u64_to_hex(&mem, 3735928559 as u64), "0xdeadbeef", "u64_to_hex deadbeef")
+        assert_eq_str(u64_to_hex(&mem, 18446744073709551615), "0xffffffffffffffff", "u64_to_hex u64_max")
+    }
+}
+
+fn test_str_builder() {
+    arena mem {
+        var sb = sb_with_cap(&mem, 4)
+        assert_eq_i64(sb_len(&sb), 0, "sb initial len 0")
+        assert_eq_str(sb_to_str(&sb), "", "empty sb_to_str")
+
+        sb_push_str(&sb, "val=")
+        sb_push_i64(&sb, -9223372036854775808)
+        sb_push_byte(&sb, ',')
+        sb_push_i64(&sb, 0)
+        sb_push_byte(&sb, ',')
+        sb_push_i64(&sb, 42)
+        // Force growth well past initial cap
+        for i in 0..20 {
+            sb_push_byte(&sb, '!')
+        }
+        let s: str = sb_to_str(&sb)
+        assert_eq_i64(sb_len(&sb), 4 + 20 + 1 + 1 + 1 + 2 + 20, "sb len after pushes")
+        assert_eq_str(s, "val=-9223372036854775808,0,42!!!!!!!!!!!!!!!!!!!!", "sb built string")
+
+        sb_clear(&sb)
+        assert_eq_i64(sb_len(&sb), 0, "sb_clear resets len")
+        assert_eq_str(sb_to_str(&sb), "", "sb_to_str after clear")
+
+        var sb2 = sb_new(&mem)
+        sb_push_str(&sb2, "fresh")
+        assert_eq_str(sb_to_str(&sb2), "fresh", "sb_new works")
+    }
+}

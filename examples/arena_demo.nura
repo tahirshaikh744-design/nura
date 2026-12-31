@@ -1,0 +1,118 @@
+// Nura v0.1 example: scoped arena blocks, arena intrinsics, pointers,
+// slices, fixed arrays, struct literals, explicit casts (as), and for loops.
+
+struct Vec2 {
+    x: f64
+    y: f64
+}
+
+struct Summary {
+    total: i64
+    scaled: f64
+    mask: u32
+    tag: *u8
+}
+
+fn dot_scaled(vec_ptr: *Vec2, factor: i32) -> f64 {
+    let f = factor as f64
+    let vx = (*vec_ptr).x
+    let vy = (*vec_ptr).y
+    return (vx * vx + vy * vy) * f
+}
+
+fn sum_slice(items: []i32, count: i32) -> i64 {
+    var acc: i64 = 0
+    for idx in 0..count {
+        acc += items[idx] as i64
+    }
+    return acc
+}
+
+fn make_summary(mem: *Arena, sum_val: i64, scale_val: f64) -> Summary {
+    let flags: u32 = (0x0F as u32) | (0b10100000 as u32)
+    let tag_buf: *u8 = arena_alloc(mem, 16)
+    tag_buf[0] = 'O'
+    tag_buf[1] = 'K'
+    tag_buf[2] = '\0'
+    return Summary {
+        total: sum_val,
+        scaled: scale_val,
+        mask: flags,
+        tag: tag_buf,
+    }
+}
+
+fn main() -> i32 {
+    var samples: [10]i32 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+    for i in 0..10 {
+        samples[i] = (i + 1) * 2
+    }
+
+    var final_code: i32 = 1
+
+    arena scratch {
+        let raw_buf: *u8 = arena_alloc(&scratch, 32)
+        raw_buf[0] = 'N'
+        raw_buf[1] = '\0'
+
+        let used_before: i64 = arena_used(&scratch)
+        arena_reset(&scratch)
+        let used_after_reset: i64 = arena_used(&scratch)
+
+        var point = Vec2 { x: 3.0, y: 4.0 }
+        let point_ptr: *Vec2 = &point
+        (*point_ptr).x = (*point_ptr).x + 1.0
+
+        var counter: i32 = 2
+        let counter_ptr: *i32 = &counter
+        *counter_ptr += 1
+
+        let window: []i32 = samples[2..7]
+        let slice_sum: i64 = sum_slice(window, window.len)
+        let scaled_len: f64 = dot_scaled(point_ptr, *counter_ptr)
+
+        let summary = make_summary(&scratch, slice_sum, scaled_len)
+        let used_after_helper: i64 = arena_used(&scratch)
+
+        let ok: bool = summary.total == 50 && summary.scaled > 95.0 && summary.mask == 175 && summary.tag[0] == 'O'
+
+        print_str("arena_used_before=")
+        print_i64(used_before)
+        println_str("")
+
+        print_str("arena_used_after_reset=")
+        print_i64(used_after_reset)
+        println_str("")
+
+        print_str("arena_used_after_helper=")
+        print_i64(used_after_helper)
+        println_str("")
+
+        print_str("window_len=")
+        print_i32(window.len)
+        println_str("")
+
+        print_str("slice_sum=")
+        print_i64(summary.total)
+        println_str("")
+
+        print_str("scaled_len=")
+        print_f64(summary.scaled)
+        println_str("")
+
+        print_str("mask=")
+        print_u32(summary.mask)
+        println_str("")
+
+        print_str("arena_demo_ok=")
+        print_bool(ok)
+        println_str("")
+
+        if ok {
+            final_code = 0
+        }
+    }
+
+    return final_code
+}

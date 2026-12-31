@@ -1,0 +1,422 @@
+// Nura Standard Library: Open-Addressed String-Keyed Hash Maps (std/map.nura)
+
+import "std/arena.nura"
+import "std/str.nura"
+
+enum MapSlotState {
+    Empty,
+    Occupied,
+    Tombstone,
+}
+
+struct MapEntryI64 {
+    state: MapSlotState
+    key: str
+    hash: u64
+    value: i64
+}
+
+struct MapGetI64 {
+    found: bool
+    value: i64
+}
+
+struct MapStrI64 {
+    mem: *Arena
+    entries: *MapEntryI64
+    len: i64
+    tombstones: i64
+    cap: i64
+}
+
+struct MapEntryStr {
+    state: MapSlotState
+    key: str
+    hash: u64
+    value: str
+}
+
+struct MapGetStr {
+    found: bool
+    value: str
+}
+
+struct MapStrStr {
+    mem: *Arena
+    entries: *MapEntryStr
+    len: i64
+    tombstones: i64
+    cap: i64
+}
+
+fn fnv1a_hash(s: str) -> u64 {
+    var h: u64 = 14695981039346656037
+    let prime: u64 = 1099511628211
+    for i in 0..s.len {
+        h = h ^ (s[i] as u64)
+        h = h * prime
+    }
+    return h
+}
+
+// --- MapStrI64 ---
+
+fn map_i64_with_cap(a: *Arena, cap: i64) -> MapStrI64 {
+    assert(cap >= 0, "map_i64_with_cap: capacity must be non-negative")
+    var init_cap: i64 = cap
+    if init_cap < 16 {
+        init_cap = 16
+    }
+    let entry_sz: i64 = size_of(MapEntryI64)
+    assert(init_cap <= 9223372036854775807 / entry_sz, "map_i64_with_cap: byte size overflow")
+    let entries: *MapEntryI64 = arena_alloc(a, init_cap * entry_sz) as *MapEntryI64
+    for i in 0..init_cap {
+        entries[i].state = MapSlotState::Empty
+        entries[i].key = ""
+        entries[i].hash = 0
+        entries[i].value = 0
+    }
+    return MapStrI64 {
+        mem: a,
+        entries: entries,
+        len: 0,
+        tombstones: 0,
+        cap: init_cap,
+    }
+}
+
+fn map_i64_new(a: *Arena) -> MapStrI64 {
+    return map_i64_with_cap(a, 16)
+}
+
+fn map_i64_rehash(m: *MapStrI64, new_cap: i64) {
+    assert(new_cap > 0, "map_i64_rehash: invalid capacity")
+    let entry_sz: i64 = size_of(MapEntryI64)
+    assert(new_cap <= 9223372036854775807 / entry_sz, "map_i64_rehash: byte size overflow")
+    let new_entries: *MapEntryI64 = arena_alloc(m.mem, new_cap * entry_sz) as *MapEntryI64
+    for i in 0..new_cap {
+        new_entries[i].state = MapSlotState::Empty
+        new_entries[i].key = ""
+        new_entries[i].hash = 0
+        new_entries[i].value = 0
+    }
+    let old_entries: *MapEntryI64 = m.entries
+    let old_cap: i64 = m.cap
+    for i in 0..old_cap {
+        if old_entries[i].state == MapSlotState::Occupied {
+            let h: u64 = old_entries[i].hash
+            var idx: i64 = (h % (new_cap as u64)) as i64
+            while new_entries[idx].state == MapSlotState::Occupied {
+                idx += 1
+                if idx == new_cap {
+                    idx = 0
+                }
+            }
+            new_entries[idx].state = MapSlotState::Occupied
+            new_entries[idx].key = old_entries[i].key
+            new_entries[idx].hash = h
+            new_entries[idx].value = old_entries[i].value
+        }
+    }
+    m.entries = new_entries
+    m.cap = new_cap
+    m.tombstones = 0
+}
+
+fn map_i64_set(m: *MapStrI64, key: str, val: i64) {
+    assert(m.cap <= 9223372036854775807 / 7, "map_i64_set: capacity overflow")
+    if (m.len + m.tombstones + 1) * 10 > m.cap * 7 {
+        assert(m.cap <= 9223372036854775807 / 2, "map_i64_set: capacity overflow")
+        map_i64_rehash(m, m.cap * 2)
+    }
+    let h: u64 = fnv1a_hash(key)
+    var idx: i64 = (h % (m.cap as u64)) as i64
+    var first_tombstone: i64 = -1
+    for step in 0..m.cap {
+        let st: MapSlotState = m.entries[idx].state
+        if st == MapSlotState::Empty {
+            var target: i64 = idx
+            if first_tombstone >= 0 {
+                target = first_tombstone
+                m.tombstones -= 1
+            }
+            m.entries[target].state = MapSlotState::Occupied
+            m.entries[target].key = key
+            m.entries[target].hash = h
+            m.entries[target].value = val
+            m.len += 1
+            return
+        } else if st == MapSlotState::Tombstone {
+            if first_tombstone < 0 {
+                first_tombstone = idx
+            }
+        } else {
+            if m.entries[idx].hash == h && m.entries[idx].key == key {
+                m.entries[idx].value = val
+                return
+            }
+        }
+        idx += 1
+        if idx == m.cap {
+            idx = 0
+        }
+    }
+    assert(first_tombstone >= 0, "map_i64_set: table full")
+    m.tombstones -= 1
+    m.entries[first_tombstone].state = MapSlotState::Occupied
+    m.entries[first_tombstone].key = key
+    m.entries[first_tombstone].hash = h
+    m.entries[first_tombstone].value = val
+    m.len += 1
+}
+
+fn map_i64_get(m: *MapStrI64, key: str) -> MapGetI64 {
+    if m.len == 0 {
+        return MapGetI64 { found: false, value: 0 }
+    }
+    let h: u64 = fnv1a_hash(key)
+    var idx: i64 = (h % (m.cap as u64)) as i64
+    for step in 0..m.cap {
+        let st: MapSlotState = m.entries[idx].state
+        if st == MapSlotState::Empty {
+            return MapGetI64 { found: false, value: 0 }
+        }
+        if st == MapSlotState::Occupied && m.entries[idx].hash == h && m.entries[idx].key == key {
+            return MapGetI64 { found: true, value: m.entries[idx].value }
+        }
+        idx += 1
+        if idx == m.cap {
+            idx = 0
+        }
+    }
+    return MapGetI64 { found: false, value: 0 }
+}
+
+fn map_i64_contains(m: *MapStrI64, key: str) -> bool {
+    let res = map_i64_get(m, key)
+    return res.found
+}
+
+fn map_i64_remove(m: *MapStrI64, key: str) -> bool {
+    if m.len == 0 {
+        return false
+    }
+    let h: u64 = fnv1a_hash(key)
+    var idx: i64 = (h % (m.cap as u64)) as i64
+    for step in 0..m.cap {
+        let st: MapSlotState = m.entries[idx].state
+        if st == MapSlotState::Empty {
+            return false
+        }
+        if st == MapSlotState::Occupied && m.entries[idx].hash == h && m.entries[idx].key == key {
+            m.entries[idx].state = MapSlotState::Tombstone
+            m.entries[idx].key = ""
+            m.entries[idx].hash = 0
+            m.entries[idx].value = 0
+            m.len -= 1
+            m.tombstones += 1
+            return true
+        }
+        idx += 1
+        if idx == m.cap {
+            idx = 0
+        }
+    }
+    return false
+}
+
+fn map_i64_len(m: *MapStrI64) -> i64 {
+    return m.len
+}
+
+fn map_i64_clear(m: *MapStrI64) {
+    for i in 0..m.cap {
+        m.entries[i].state = MapSlotState::Empty
+        m.entries[i].key = ""
+        m.entries[i].hash = 0
+        m.entries[i].value = 0
+    }
+    m.len = 0
+    m.tombstones = 0
+}
+
+// --- MapStrStr ---
+
+fn map_str_with_cap(a: *Arena, cap: i64) -> MapStrStr {
+    assert(cap >= 0, "map_str_with_cap: capacity must be non-negative")
+    var init_cap: i64 = cap
+    if init_cap < 16 {
+        init_cap = 16
+    }
+    let entry_sz: i64 = size_of(MapEntryStr)
+    assert(init_cap <= 9223372036854775807 / entry_sz, "map_str_with_cap: byte size overflow")
+    let entries: *MapEntryStr = arena_alloc(a, init_cap * entry_sz) as *MapEntryStr
+    for i in 0..init_cap {
+        entries[i].state = MapSlotState::Empty
+        entries[i].key = ""
+        entries[i].hash = 0
+        entries[i].value = ""
+    }
+    return MapStrStr {
+        mem: a,
+        entries: entries,
+        len: 0,
+        tombstones: 0,
+        cap: init_cap,
+    }
+}
+
+fn map_str_new(a: *Arena) -> MapStrStr {
+    return map_str_with_cap(a, 16)
+}
+
+fn map_str_rehash(m: *MapStrStr, new_cap: i64) {
+    assert(new_cap > 0, "map_str_rehash: invalid capacity")
+    let entry_sz: i64 = size_of(MapEntryStr)
+    assert(new_cap <= 9223372036854775807 / entry_sz, "map_str_rehash: byte size overflow")
+    let new_entries: *MapEntryStr = arena_alloc(m.mem, new_cap * entry_sz) as *MapEntryStr
+    for i in 0..new_cap {
+        new_entries[i].state = MapSlotState::Empty
+        new_entries[i].key = ""
+        new_entries[i].hash = 0
+        new_entries[i].value = ""
+    }
+    let old_entries: *MapEntryStr = m.entries
+    let old_cap: i64 = m.cap
+    for i in 0..old_cap {
+        if old_entries[i].state == MapSlotState::Occupied {
+            let h: u64 = old_entries[i].hash
+            var idx: i64 = (h % (new_cap as u64)) as i64
+            while new_entries[idx].state == MapSlotState::Occupied {
+                idx += 1
+                if idx == new_cap {
+                    idx = 0
+                }
+            }
+            new_entries[idx].state = MapSlotState::Occupied
+            new_entries[idx].key = old_entries[i].key
+            new_entries[idx].hash = h
+            new_entries[idx].value = old_entries[i].value
+        }
+    }
+    m.entries = new_entries
+    m.cap = new_cap
+    m.tombstones = 0
+}
+
+fn map_str_set(m: *MapStrStr, key: str, val: str) {
+    assert(m.cap <= 9223372036854775807 / 7, "map_str_set: capacity overflow")
+    if (m.len + m.tombstones + 1) * 10 > m.cap * 7 {
+        assert(m.cap <= 9223372036854775807 / 2, "map_str_set: capacity overflow")
+        map_str_rehash(m, m.cap * 2)
+    }
+    let h: u64 = fnv1a_hash(key)
+    var idx: i64 = (h % (m.cap as u64)) as i64
+    var first_tombstone: i64 = -1
+    for step in 0..m.cap {
+        let st: MapSlotState = m.entries[idx].state
+        if st == MapSlotState::Empty {
+            var target: i64 = idx
+            if first_tombstone >= 0 {
+                target = first_tombstone
+                m.tombstones -= 1
+            }
+            m.entries[target].state = MapSlotState::Occupied
+            m.entries[target].key = key
+            m.entries[target].hash = h
+            m.entries[target].value = val
+            m.len += 1
+            return
+        } else if st == MapSlotState::Tombstone {
+            if first_tombstone < 0 {
+                first_tombstone = idx
+            }
+        } else {
+            if m.entries[idx].hash == h && m.entries[idx].key == key {
+                m.entries[idx].value = val
+                return
+            }
+        }
+        idx += 1
+        if idx == m.cap {
+            idx = 0
+        }
+    }
+    assert(first_tombstone >= 0, "map_str_set: table full")
+    m.tombstones -= 1
+    m.entries[first_tombstone].state = MapSlotState::Occupied
+    m.entries[first_tombstone].key = key
+    m.entries[first_tombstone].hash = h
+    m.entries[first_tombstone].value = val
+    m.len += 1
+}
+
+fn map_str_get(m: *MapStrStr, key: str) -> MapGetStr {
+    if m.len == 0 {
+        return MapGetStr { found: false, value: "" }
+    }
+    let h: u64 = fnv1a_hash(key)
+    var idx: i64 = (h % (m.cap as u64)) as i64
+    for step in 0..m.cap {
+        let st: MapSlotState = m.entries[idx].state
+        if st == MapSlotState::Empty {
+            return MapGetStr { found: false, value: "" }
+        }
+        if st == MapSlotState::Occupied && m.entries[idx].hash == h && m.entries[idx].key == key {
+            return MapGetStr { found: true, value: m.entries[idx].value }
+        }
+        idx += 1
+        if idx == m.cap {
+            idx = 0
+        }
+    }
+    return MapGetStr { found: false, value: "" }
+}
+
+fn map_str_contains(m: *MapStrStr, key: str) -> bool {
+    let res = map_str_get(m, key)
+    return res.found
+}
+
+fn map_str_remove(m: *MapStrStr, key: str) -> bool {
+    if m.len == 0 {
+        return false
+    }
+    let h: u64 = fnv1a_hash(key)
+    var idx: i64 = (h % (m.cap as u64)) as i64
+    for step in 0..m.cap {
+        let st: MapSlotState = m.entries[idx].state
+        if st == MapSlotState::Empty {
+            return false
+        }
+        if st == MapSlotState::Occupied && m.entries[idx].hash == h && m.entries[idx].key == key {
+            m.entries[idx].state = MapSlotState::Tombstone
+            m.entries[idx].key = ""
+            m.entries[idx].hash = 0
+            m.entries[idx].value = ""
+            m.len -= 1
+            m.tombstones += 1
+            return true
+        }
+        idx += 1
+        if idx == m.cap {
+            idx = 0
+        }
+    }
+    return false
+}
+
+fn map_str_len(m: *MapStrStr) -> i64 {
+    return m.len
+}
+
+fn map_str_clear(m: *MapStrStr) {
+    for i in 0..m.cap {
+        m.entries[i].state = MapSlotState::Empty
+        m.entries[i].key = ""
+        m.entries[i].hash = 0
+        m.entries[i].value = ""
+    }
+    m.len = 0
+    m.tombstones = 0
+}
