@@ -156,7 +156,19 @@ file_size_kb() {
 }
 
 normalize_file() {
-    tr -d '\r' < "$1" | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba;}'
+    tr -d '\r' < "$1" | awk '
+        /^[[:space:]]*$/ {
+            blanks[++nb] = $0
+            next
+        }
+        {
+            for (i = 1; i <= nb; i++) {
+                print blanks[i]
+            }
+            nb = 0
+            print
+        }
+    '
 }
 
 measure_benchmark() {

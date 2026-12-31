@@ -813,7 +813,9 @@ printf '[PASS] build.sh --package archive verified (%s)\n' "$TAR_PATH"
 
 # 15. Extracted standalone release archive smoke test (outside repo, no pre-existing build/)
 printf '==> Running extracted release archive smoke test\n'
-SMOKE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nura_pkg_smoke.XXXXXX")
+SMOKE_TMP_BASE="${TMPDIR:-/tmp}"
+SMOKE_TMP_BASE="${SMOKE_TMP_BASE%/}"
+SMOKE_DIR=$(mktemp -d "$SMOKE_TMP_BASE/nura_pkg_smoke.XXXXXX")
 tar -xzf "$TAR_PATH" -C "$SMOKE_DIR"
 
 SMOKE_NURAC="$SMOKE_DIR/bin/nurac"

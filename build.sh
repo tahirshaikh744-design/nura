@@ -210,7 +210,7 @@ package_release() {
         cp "$ROOT_DIR/$doc" "$stage_dir/$doc"
     done
 
-    tar -czf "$tar_path" -C "$stage_dir" .
+    COPYFILE_DISABLE=1 tar -czf "$tar_path" -C "$stage_dir" .
 
     if [ ! -f "$tar_path" ]; then
         printf 'error: failed to create archive: %s\n' "$tar_path" >&2
